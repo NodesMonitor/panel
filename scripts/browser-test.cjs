@@ -4,17 +4,22 @@ const {readFileSync,writeFileSync} = require('node:fs')
 const {lookup} = require('node:dns/promises')
 const {X509Certificate,createHash} = require('node:crypto')
 const assert = require('node:assert/strict')
+const local = process.env.LOCAL_HTTP === '1'
 
 async function test(browser){
   const page = await browser.newPage({viewport:{width:1366,height:840}})
   page.setDefaultTimeout(12000)
   page.on('pageerror',err=>console.error(err.message))
-  await page.goto('https://localhost/')
+  const sockets = []
+  page.on('websocket', socket => sockets.push(new URL(socket.url()).protocol))
+  await page.goto(local ? 'http://127.0.0.1:8080/' : 'https://localhost/')
   await page.getByLabel('Логин').fill('admin')
   await page.screenshot({path:'/tmp/login.png'})
   await page.locator('[name=password]').fill(readFileSync('/run/admin','utf8').trim())
   await page.getByText('Войти',{exact:true}).click()
   await page.getByText('Добавить сервер').waitFor()
+  const session = (await page.context().cookies()).find(c => c.name === '__Host-nm')
+  assert.ok(session?.secure && session.httpOnly && session.sameSite === 'Strict')
   const name=process.env.NODE_NAME || 'Debian-01'
   if(process.env.CREATE_NODE){
     await page.getByText('Добавить сервер').click()
@@ -36,6 +41,7 @@ async function test(browser){
     console.log(new Date().toISOString(),status)
   }
   await checkStatus('Online',20000)
+  assert.equal(sockets.at(-1),local ? 'ws:' : 'wss:')
   assert.equal(await page.locator('article').count(),4)
   assert.equal(await page.locator('article').getByText('Нет данных').count(),0)
   assert.equal(await page.getByText('Нет связи').count(),0)
@@ -64,11 +70,14 @@ async function test(browser){
 }
 
 async function main(){
-  const cert=new X509Certificate(readFileSync('/tmp/local.crt'))
-  const pin=createHash('sha256').update(cert.publicKey.export({type:'spki',format:'der'})).digest('base64')
-  const {address}=await lookup('nginx',{family:4})
-  const browser=await chromium.launch({executablePath:'/usr/bin/chromium',
-    args:['--host-resolver-rules=MAP localhost '+address,'--ignore-certificate-errors-spki-list='+pin]})
+  const args=[]
+  if(!local){
+    const cert=new X509Certificate(readFileSync('/tmp/local.crt'))
+    const pin=createHash('sha256').update(cert.publicKey.export({type:'spki',format:'der'})).digest('base64')
+    const {address}=await lookup('nginx',{family:4})
+    args.push('--host-resolver-rules=MAP localhost '+address,'--ignore-certificate-errors-spki-list='+pin)
+  }
+  const browser=await chromium.launch({executablePath:'/usr/bin/chromium',args})
   try{await test(browser)}finally{await browser.close()}
 }
 main().catch(e=>{console.error(e);process.exitCode=1})

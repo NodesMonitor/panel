@@ -53,6 +53,8 @@ docker run --rm --network nodemonitor_default -w /tmp \
   sh -ec 'apk add --no-cache chromium font-noto && npm install playwright-core@1.66.1 && node test.cjs'
 ```
 
+Для проверки локального HTTP-входа замените `--network nodemonitor_default` на `--network container:nodemonitor-nginx-1 -e LOCAL_HTTP=1`. Тогда Chromium откроет http://127.0.0.1:8080 в сетевом пространстве Nginx. Сценарий проверяет атрибуты cookie сессии, протокол WebSocket и появление измерений.
+
 Для другого имени добавьте `-e NODE_NAME=имя` к параметрам docker run. В режиме `-e CYCLE=1` дождитесь сообщения `stop agent`, на VM выполните `sudo docker stop nodemonitor-node-agent-1`. При сообщении `start agent` выполните `sudo docker start nodemonitor-node-agent-1`. Проверка отслеживает переходы в той же вкладке и выход из учётной записи.
 
 Режим CREATE_NODE=1 предназначен для первичной регистрации в отдельном тестовом контейнере. Он создаёт сервер, сохраняет токен в /tmp/token с правами 0600 и проверяет ожидание подключения. Передайте файл установщику через stdin по SSH и удалите временный контейнер. Не выводите токен в терминал.
