@@ -6,6 +6,47 @@ const {X509Certificate,createHash} = require('node:crypto')
 const assert = require('node:assert/strict')
 const local = process.env.LOCAL_HTTP === '1'
 
+async function checkHistory(page) {
+  const history=page.locator('.history')
+  const chart=history.getByRole('slider')
+  const period=history.getByLabel('Период истории')
+  const select=label=>history.getByRole('button',{name:label,exact:true}).click()
+  await page.locator('.row.active .sparks svg').first().waitFor()
+  assert.equal(await page.locator('.row.active .sparks svg').count(),2)
+  for(const [key,slots] of Object.entries({'1h':60,'6h':180,'24h':288,'7d':336,'30d':360,'90d':360,'365d':365})){
+    await period.selectOption(key)
+    await chart.waitFor()
+    assert.equal(await chart.getAttribute('aria-valuemax'),String(slots-1))
+  }
+  await chart.press('Home')
+  assert.equal(await chart.getAttribute('aria-valuenow'),'0')
+  await chart.press('ArrowRight')
+  assert.equal(await chart.getAttribute('aria-valuenow'),'1')
+  await chart.hover()
+  await history.getByRole('tooltip').waitFor()
+  await period.selectOption('1h')
+  await chart.waitFor()
+  await chart.press('End')
+  await chart.press('ArrowLeft')
+  assert.match(await history.getByRole('tooltip').innerText(),/Замеров/)
+  for(const label of ['RAM','SWAP','Нагрузка','Сеть','Диски','Ввод-вывод','Агент']){
+    await select(label)
+    if(label==='SWAP') await history.locator('.plot-area,.plot-empty:not([role])').waitFor()
+    else await chart.waitFor()
+    if(['Сеть','Диски','Ввод-вывод'].includes(label)){
+      const resource=history.getByLabel('Ресурс')
+      assert.ok(await resource.inputValue())
+      if(await resource.locator('option').count()>1) await resource.selectOption({index:1})
+    }
+  }
+  for(const key of ['rss','traffic']){
+    await history.getByLabel('Показатель агента').selectOption(key)
+    await chart.waitFor()
+  }
+  await select('CPU')
+  await chart.waitFor()
+}
+
 async function test(browser){
   const page = await browser.newPage({viewport:{width:1366,height:840}})
   page.setDefaultTimeout(12000)
@@ -13,7 +54,7 @@ async function test(browser){
   const sockets = []
   const resources = []
   page.on('request', request => {
-    if (/^\/metrics\/[a-f0-9-]{36}$/.test(new URL(request.url()).pathname)) resources.push(request.url())
+    if (/^\/metrics\/[a-f0-9-]{36}(\/history)?$/.test(new URL(request.url()).pathname)) resources.push(request.url())
   })
   page.on('websocket', socket => sockets.push(new URL(socket.url()).protocol))
   await page.goto(local ? 'http://127.0.0.1:8080/' : 'https://localhost/')
@@ -65,12 +106,14 @@ async function test(browser){
       await speed.locator('strong').filter({hasText:/Б\/с/}).first().waitFor({timeout:75000})
     }
   }
+  if(process.env.HISTORY) await checkHistory(page)
   for(const [width,height] of [[1366,840],[390,844]]){
     await page.setViewportSize({width,height})
     for(const theme of ['light','dark']){
       await page.evaluate(()=>document.fonts.ready)
       await page.evaluate(()=>Promise.all(document.getAnimations().map(a=>a.finished.catch(()=>{}))))
       if(process.env.RESOURCES) await page.locator('.resources').waitFor()
+      if(process.env.HISTORY) await page.locator('.history .plot-area').waitFor()
       assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth))
       await page.screenshot({path:'/tmp/'+theme+width+'.png',fullPage:true})
       await page.getByLabel(theme==='light'?'Тёмная тема':'Светлая тема').click()
@@ -85,7 +128,7 @@ async function test(browser){
   }
   await page.getByText('К списку').click()
   await page.locator('.details').waitFor({state:'hidden'})
-  if(process.env.RESOURCES){
+  if(process.env.RESOURCES || process.env.HISTORY){
     const before=resources.length
     await page.waitForTimeout(5500)
     assert.equal(resources.length,before)
@@ -95,6 +138,12 @@ async function test(browser){
   await page.locator('header .avatar').click()
   await page.getByRole('button',{name:'Выйти'}).click()
   await page.getByLabel('Логин').waitFor()
+  if(process.env.HISTORY){
+    const url=resources.find(value=>value.includes('/history?'))
+    assert.ok(url)
+    assert.equal((await page.request.get(url)).status(),403)
+    assert.equal((await page.request.get(new URL('/metrics/sparks',url).href)).status(),403)
+  }
 }
 
 async function main(){
