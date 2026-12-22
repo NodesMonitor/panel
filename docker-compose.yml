@@ -59,6 +59,7 @@ services:
       - "${BIND:-127.0.0.1}:${HTTPS_PORT:-8443}:443"
     volumes:
       - ./nginx/default.conf.template:/etc/nginx/templates/default.conf.template:ro
+      - ./nginx/panel.inc:/etc/nginx/panel.inc:ro
       - ./secrets/tls.crt:/etc/nginx/tls.crt:ro
       - ./secrets/tls.key:/etc/nginx/tls.key:ro
     environment:
