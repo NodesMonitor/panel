@@ -71,7 +71,13 @@ services:
       monitoring: {condition: service_healthy}
       redis: {condition: service_healthy}
     healthcheck:
-      test: ["CMD-SHELL", "wget --no-check-certificate -qO- --header='Host: ${PANEL_HOST:-localhost}' https://127.0.0.1/ready"]
+      test:
+        - CMD-SHELL
+        - >-
+          for path in / /api/ready /ready; do
+          wget --no-check-certificate -qO /dev/null --header='Host: ${PANEL_HOST:-localhost}'
+          "https://127.0.0.1$$path" || exit 1;
+          done
       interval: 5s
       timeout: 4s
       retries: 10
