@@ -32,7 +32,7 @@ async function test(browser){
   }
   await page.locator('.row').filter({hasText:name}).click()
   async function checkStatus(status,timeout){
-    await page.locator('.badge').getByText(status,{exact:true}).or(page.locator('.badge').filter({hasText:new RegExp('^'+status+'$')})).first().waitFor({timeout})
+    await page.locator('.badge').filter({hasText:new RegExp('^'+status+'$')}).waitFor({timeout})
     console.log(new Date().toISOString(),status)
   }
   await checkStatus('Online',20000)
@@ -55,6 +55,10 @@ async function test(browser){
     console.log('start agent')
     await checkStatus('Online',120000)
   }
+  await page.getByText('К списку').click()
+  assert.equal(await page.locator('.details').count(),0)
+  await page.locator('.row').filter({hasText:name}).click()
+  await checkStatus('Online',15000)
   await page.getByLabel('Выйти').click()
   await page.getByLabel('Логин').waitFor()
 }
