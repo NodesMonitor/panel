@@ -44,6 +44,16 @@ docker run --rm --network nmchecks_default -v "$PWD/secrets/monitoring:/run/secr
 
 ## Браузерная проверка
 
+Для проверки групп, поиска по IP, редактирования, закрепления и удаления используйте отдельный проект nmchecks. Сценарий работает с временными записями, имя которых содержит случайный суффикс. Из каталога panel выполните в Bash
+
+```bash
+LOCAL_HTTP_PORT=18080 HTTPS_PORT=18443 docker compose -p nmchecks -f docker-compose.yml -f compose.local.yml up -d --wait --build
+docker run --rm --network container:nmchecks-nginx-1 -w /tmp \
+  -v "$PWD/secrets/admin:/run/admin:ro" -v "$PWD/scripts/fleet-test.cjs:/tmp/fleet.cjs:ro" node:24-alpine \
+  sh -ec 'apk add --no-cache chromium font-noto && npm install playwright-core@1.66.1 && node fleet.cjs'
+docker compose -p nmchecks -f docker-compose.yml -f compose.local.yml down
+```
+
 Сценарий scripts/browser-test.cjs рассчитан на локальный сертификат, узел Debian-01 и изолированную тестовую панель. Chromium сверяет публичный ключ локального стенда. Для подключённой ноды запустите в Bash
 
 ```bash

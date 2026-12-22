@@ -18,6 +18,7 @@ async function test(browser){
   await page.locator('[name=password]').fill(readFileSync('/run/admin','utf8').trim())
   await page.getByText('Войти',{exact:true}).click()
   await page.getByText('Добавить сервер').waitFor()
+  await page.getByRole('heading',{name:'Обзор',exact:true}).waitFor()
   const session = (await page.context().cookies()).find(c => c.name === '__Host-nm')
   assert.ok(session?.secure && session.httpOnly && session.sameSite === 'Strict')
   const name=process.env.NODE_NAME || 'Debian-01'
@@ -31,13 +32,13 @@ async function test(browser){
     assert.ok(token.length>60)
     writeFileSync('/tmp/token',token+'\n',{mode:0o600,flag:'wx'})
     await page.getByText('К серверу').click()
-    await page.getByText('Ожидание подключения').waitFor()
+    await page.locator('.details').getByText('Ожидание подключения').waitFor()
     console.log('waiting')
     return
   }
-  await page.locator('.row').filter({hasText:name}).click()
+  await page.locator('.table-line').filter({hasText:name}).click()
   async function checkStatus(status,timeout){
-    await page.locator('.badge').filter({hasText:new RegExp('^'+status+'$')}).waitFor({timeout})
+    await page.locator('.details .badge').filter({hasText:new RegExp('^'+status+'$')}).waitFor({timeout})
     console.log(new Date().toISOString(),status)
   }
   await checkStatus('Online',20000)
@@ -62,10 +63,11 @@ async function test(browser){
     await checkStatus('Online',120000)
   }
   await page.getByText('К списку').click()
-  assert.equal(await page.locator('.details').count(),0)
+  await page.locator('.details').waitFor({state:'hidden'})
   await page.locator('.row').filter({hasText:name}).click()
   await checkStatus('Online',15000)
-  await page.getByLabel('Выйти').click()
+  await page.locator('header .avatar').click()
+  await page.getByRole('button',{name:'Выйти'}).click()
   await page.getByLabel('Логин').waitFor()
 }
 
