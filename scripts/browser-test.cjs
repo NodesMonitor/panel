@@ -7,6 +7,8 @@ const assert = require('node:assert/strict')
 const local = process.env.LOCAL_HTTP === '1'
 
 async function checkHistory(page) {
+  const missing='/metrics/00000000-0000-0000-0000-000000000001/history?period=1h&group=memory'
+  assert.equal(await page.evaluate(async path=>(await fetch(path)).status,missing),403)
   const history=page.locator('.history')
   const chart=history.getByRole('slider')
   const period=history.getByLabel('Период истории')
@@ -141,8 +143,10 @@ async function test(browser){
   if(process.env.HISTORY){
     const url=resources.find(value=>value.includes('/history?'))
     assert.ok(url)
-    assert.equal((await page.request.get(url)).status(),403)
-    assert.equal((await page.request.get(new URL('/metrics/sparks',url).href)).status(),403)
+    // Keep the browser's TLS pin and local host mapping for these requests.
+    for (const path of [url,'/metrics/sparks']){
+      assert.equal(await page.evaluate(async value=>(await fetch(value)).status,path),403)
+    }
   }
 }
 
