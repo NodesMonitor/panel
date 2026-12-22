@@ -1,0 +1,49 @@
+ssl_certificate /etc/nginx/tls.crt;
+ssl_certificate_key /etc/nginx/tls.key;
+ssl_protocols TLSv1.2 TLSv1.3;
+http2 on;
+access_log off;
+limit_req_zone $binary_remote_addr zone=login:1m rate=10r/m;
+resolver 127.0.0.11 valid=10s ipv6=off;
+upstream api { zone api 64k; server backend:8000 resolve; }
+upstream web { zone web 64k; server frontend:8080 resolve; }
+upstream metrics { zone metrics 64k; server monitoring:8080 resolve; }
+upstream telemetry { zone telemetry 64k; server monitoring:9090 resolve; }
+
+server {
+    listen 443 ssl default_server;
+    server_name ${PANEL_HOST};
+    if ($host != "${PANEL_HOST}") { return 421; }
+    client_max_body_size 32k;
+    add_header X-Content-Type-Options nosniff always;
+    add_header X-Frame-Options DENY always;
+    add_header Referrer-Policy no-referrer always;
+    proxy_set_header Host $http_host;
+    location = /ready { proxy_pass http://metrics; }
+    location = /api/login {
+        limit_req zone=login burst=6 nodelay;
+        limit_req_status 429;
+        proxy_pass http://api;
+    }
+    location /api/ { proxy_pass http://api; }
+    location /metrics/ { proxy_pass http://metrics; }
+    location /ws/ {
+        proxy_set_header Host $http_host;
+        proxy_set_header Upgrade $http_upgrade;
+        proxy_set_header Connection "upgrade";
+        proxy_http_version 1.1;
+        proxy_read_timeout 75s;
+        proxy_pass http://metrics;
+    }
+    location / { proxy_pass http://web; }
+}
+server {
+    listen 443 ssl;
+    server_name ${AGENT_HOST};
+    location /agent.v1.Telemetry/ {
+        grpc_read_timeout 120s;
+        grpc_send_timeout 120s;
+        grpc_pass grpc://telemetry;
+    }
+    location / { return 404; }
+}

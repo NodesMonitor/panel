@@ -1,0 +1,10 @@
+services:
+  backend:
+    image: nodemonitor-backend:dev
+    build: ../backend
+  monitoring:
+    image: nodemonitor-monitoring:dev
+    build: ../monitoring
+  frontend:
+    image: nodemonitor-frontend:dev
+    build: ../frontend

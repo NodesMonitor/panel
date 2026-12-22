@@ -1,0 +1,84 @@
+name: nodemonitor
+services:
+  db:
+    image: timescale/timescaledb:latest-pg17@sha256:5e9d87b4a007faff6d15c1c9cef8dfecdb7a178a5dcc5cc01aac942504c97764
+    environment:
+      POSTGRES_DB: nodemonitor
+      POSTGRES_PASSWORD_FILE: /run/secrets/postgres
+    secrets: [postgres, backend, monitoring]
+    volumes:
+      - pg:/var/lib/postgresql/data
+      - ./scripts/init-db.sh:/docker-entrypoint-initdb.d/500-roles.sh:ro
+    healthcheck:
+      test: ["CMD", "pg_isready", "-h", "127.0.0.1", "-U", "postgres", "-d", "nodemonitor"]
+      interval: 3s
+      timeout: 3s
+      retries: 30
+  redis:
+    image: redis:7-alpine
+    command: ["redis-server", "--appendonly", "yes"]
+    volumes: [cache:/data]
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+  backend:
+    image: ${BACKEND_IMAGE:-ghcr.io/nodesmonitor/backend:0.1.0}
+    secrets: [backend, admin]
+    environment:
+      AGENT_ENDPOINT: ${AGENT_HOST:-agent.nodemonitor.test}:${AGENT_PORT:-8443}
+    depends_on:
+      db: {condition: service_healthy}
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request;urllib.request.urlopen('http://127.0.0.1:8000/ready')"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+  monitoring:
+    image: ${MONITORING_IMAGE:-ghcr.io/nodesmonitor/monitoring:0.1.0}
+    secrets: [monitoring]
+    depends_on:
+      db: {condition: service_healthy}
+      backend: {condition: service_healthy}
+    healthcheck:
+      test: ["CMD", "wget", "-qO-", "http://127.0.0.1:8080/ready"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+  frontend:
+    image: ${FRONTEND_IMAGE:-ghcr.io/nodesmonitor/frontend:0.1.0}
+    healthcheck:
+      test: ["CMD", "wget", "-qO-", "http://127.0.0.1:8080/"]
+      interval: 5s
+      timeout: 3s
+      retries: 12
+  nginx:
+    image: nginx:1.30.8-alpine
+    ports:
+      - "${BIND:-127.0.0.1}:${HTTPS_PORT:-8443}:443"
+    volumes:
+      - ./nginx/default.conf.template:/etc/nginx/templates/default.conf.template:ro
+      - ./secrets/tls.crt:/etc/nginx/tls.crt:ro
+      - ./secrets/tls.key:/etc/nginx/tls.key:ro
+    environment:
+      PANEL_HOST: ${PANEL_HOST:-localhost}
+      AGENT_HOST: ${AGENT_HOST:-agent.nodemonitor.test}
+    depends_on:
+      frontend: {condition: service_healthy}
+      backend: {condition: service_healthy}
+      monitoring: {condition: service_healthy}
+      redis: {condition: service_healthy}
+    healthcheck:
+      test: ["CMD-SHELL", "wget --no-check-certificate -qO- --header='Host: ${PANEL_HOST:-localhost}' https://127.0.0.1/ready"]
+      interval: 5s
+      timeout: 4s
+      retries: 10
+volumes:
+  pg:
+  cache:
+secrets:
+  postgres: {file: ./secrets/postgres}
+  backend: {file: ./secrets/backend}
+  monitoring: {file: ./secrets/monitoring}
+  admin: {file: ./secrets/admin}
