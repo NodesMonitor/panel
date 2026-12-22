@@ -11,6 +11,10 @@ async function test(browser){
   page.setDefaultTimeout(12000)
   page.on('pageerror',err=>console.error(err.message))
   const sockets = []
+  const resources = []
+  page.on('request', request => {
+    if (/^\/metrics\/[a-f0-9-]{36}$/.test(new URL(request.url()).pathname)) resources.push(request.url())
+  })
   page.on('websocket', socket => sockets.push(new URL(socket.url()).protocol))
   await page.goto(local ? 'http://127.0.0.1:8080/' : 'https://localhost/')
   await page.getByLabel('Логин').fill('admin')
@@ -36,6 +40,7 @@ async function test(browser){
     console.log('waiting')
     return
   }
+  assert.equal(resources.length,0)
   await page.locator('.table-line').filter({hasText:name}).click()
   async function checkStatus(status,timeout){
     await page.locator('.details .badge').filter({hasText:new RegExp('^'+status+'$')}).waitFor({timeout})
@@ -46,10 +51,26 @@ async function test(browser){
   assert.equal(await page.locator('article').count(),4)
   assert.equal(await page.locator('article').getByText('Нет данных').count(),0)
   assert.equal(await page.getByText('Нет связи').count(),0)
+  if(process.env.RESOURCES){
+    const detail=page.locator('.resources')
+    await detail.getByText('Ресурсы агента').waitFor()
+    assert.ok(resources.length>0)
+    assert.equal(await detail.locator('.load-values strong').count(),3)
+    assert.ok(await detail.locator('progress[aria-label^="Занято на"]').count()>0)
+    assert.ok(await detail.getByText('Приём',{exact:true}).count()>0)
+    assert.ok(await detail.getByText('Чтение',{exact:true}).count()>0)
+    assert.ok(await detail.getByText('Память RSS',{exact:true}).count()>0)
+    for (const label of ['Приём','Чтение']){
+      const speed=detail.locator('.transfer').filter({hasText:label}).first()
+      await speed.locator('strong').filter({hasText:/Б\/с/}).first().waitFor({timeout:75000})
+    }
+  }
   for(const [width,height] of [[1366,840],[390,844]]){
     await page.setViewportSize({width,height})
     for(const theme of ['light','dark']){
       await page.evaluate(()=>document.fonts.ready)
+      await page.evaluate(()=>Promise.all(document.getAnimations().map(a=>a.finished.catch(()=>{}))))
+      if(process.env.RESOURCES) await page.locator('.resources').waitFor()
       assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth))
       await page.screenshot({path:'/tmp/'+theme+width+'.png',fullPage:true})
       await page.getByLabel(theme==='light'?'Тёмная тема':'Светлая тема').click()
@@ -64,6 +85,11 @@ async function test(browser){
   }
   await page.getByText('К списку').click()
   await page.locator('.details').waitFor({state:'hidden'})
+  if(process.env.RESOURCES){
+    const before=resources.length
+    await page.waitForTimeout(5500)
+    assert.equal(resources.length,before)
+  }
   await page.locator('.row').filter({hasText:name}).click()
   await checkStatus('Online',15000)
   await page.locator('header .avatar').click()
