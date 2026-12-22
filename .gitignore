@@ -1,0 +1,23 @@
+# Локальные настройки и секреты
+.env
+.env.*
+!.env.example
+*.key
+*.pem
+*.p12
+*.pfx
+/secrets/
+
+# Рабочие файлы
+.idea/
+.vscode/
+.DS_Store
+Thumbs.db
+*.log
+
+# Локальные данные панели
+/data/
+/backups/
+/certs/
+/docker-compose.override.yml
+/compose.override.yaml
