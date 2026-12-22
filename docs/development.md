@@ -20,10 +20,39 @@ git clone https://github.com/NodesMonitor/agent.git agent
 
 Секреты храните локально. В `.env.example` допустимы только примеры без рабочих паролей, ключей и токенов.
 
-## Первая сквозная проверка после реализации
+## Первая сквозная проверка
 
 1. Проверить конфигурацию командой `docker compose config --quiet`. На чистой базе применить миграции обоих сервисов и проверить их готовность.
 2. Через Nginx войти в панель, создать сервер и получить одноразовый токен.
 3. На тестовой машине установить Agent и Helper. Сверить CPU, RAM и время работы ОС в браузере с показаниями хоста.
 4. Остановить Agent при исправном Monitoring. Проверить переходы в Unstable и Offline по возрасту последнего свежего сигнала.
 5. Запустить Agent. Убедиться, что первый свежий сигнал восстанавливает Online, а повторная доставка истории не создаёт дубликаты.
+
+## Проверки с отдельным томом
+
+Выполните из panel после [локальной сборки](../README.md) в Bash. Проект nmchecks должен быть свободен. Сервис db использует отдельный том, наружу порты не публикуются.
+
+```bash
+dc=(docker compose -p nmchecks -f docker-compose.yml -f compose.local.yml)
+"${dc[@]}" up -d --wait db
+"${dc[@]}" run --no-deps --rm -u 0 -v "$PWD/../backend:/src:ro" -w /src backend \
+  sh -ec 'pip install -q -r requirements-test.txt && python -m pytest -q -p no:cacheprovider'
+docker run --rm --network nmchecks_default -v "$PWD/secrets/monitoring:/run/secrets/monitoring:ro" \
+  -v "$PWD/../monitoring:/src:ro" -w /src -e NM_TEST_DB=1 golang:1.27.4-alpine go test -v ./...
+"${dc[@]}" down
+```
+
+## Браузерная проверка
+
+Сценарий scripts/browser-test.cjs рассчитан на локальный сертификат, узел Debian-01 и изолированную тестовую панель. Chromium сверяет публичный ключ локального стенда. Для подключённой ноды запустите в Bash
+
+```bash
+docker run --rm --network nodemonitor_default -w /tmp \
+  -v "$PWD/secrets/admin:/run/admin:ro" -v "$PWD/secrets/tls.crt:/tmp/local.crt:ro" \
+  -v "$PWD/scripts/browser-test.cjs:/tmp/test.cjs:ro" node:24-alpine \
+  sh -ec 'apk add --no-cache chromium font-noto && npm install playwright-core@1.66.1 && node test.cjs'
+```
+
+Для другого имени добавьте `-e NODE_NAME=имя` к параметрам docker run. В режиме `-e CYCLE=1` дождитесь сообщения `stop agent`, на VM выполните `sudo docker stop nodemonitor-node-agent-1`. При сообщении `start agent` выполните `sudo docker start nodemonitor-node-agent-1`. Проверка отслеживает переходы в той же вкладке и выход из учётной записи.
+
+Режим CREATE_NODE=1 предназначен для первичной регистрации в отдельном тестовом контейнере. Он создаёт сервер, сохраняет токен в /tmp/token с правами 0600 и проверяет ожидание подключения. Передайте файл установщику через stdin по SSH и удалите временный контейнер. Не выводите токен в терминал.
