@@ -1,0 +1,70 @@
+// Для отдельного тестового проекта Compose. Запуск из Linux-контейнера в сети панели.
+const {chromium} = require('playwright-core')
+const {readFileSync,writeFileSync} = require('node:fs')
+const {lookup} = require('node:dns/promises')
+const {X509Certificate,createHash} = require('node:crypto')
+const assert = require('node:assert/strict')
+
+async function test(browser){
+  const page = await browser.newPage({viewport:{width:1366,height:840}})
+  page.setDefaultTimeout(12000)
+  page.on('pageerror',err=>console.error(err.message))
+  await page.goto('https://localhost/')
+  await page.getByLabel('Логин').fill('admin')
+  await page.screenshot({path:'/tmp/login.png'})
+  await page.locator('[name=password]').fill(readFileSync('/run/admin','utf8').trim())
+  await page.getByText('Войти',{exact:true}).click()
+  await page.getByText('Добавить сервер').waitFor()
+  const name=process.env.NODE_NAME || 'Debian-01'
+  if(process.env.CREATE_NODE){
+    await page.getByText('Добавить сервер').click()
+    await page.getByLabel('Название').fill(name)
+    await page.getByLabel('Провайдер').fill('QEMU / KVM')
+    await page.getByLabel('Группа').fill('Тестовый стенд')
+    await page.getByText('Создать сервер').click()
+    const token=await page.getByLabel('Токен',{exact:true}).inputValue()
+    assert.ok(token.length>60)
+    writeFileSync('/tmp/token',token+'\n',{mode:0o600,flag:'wx'})
+    await page.getByText('К серверу').click()
+    await page.getByText('Ожидание подключения').waitFor()
+    console.log('waiting')
+    return
+  }
+  await page.locator('.row').filter({hasText:name}).click()
+  async function checkStatus(status,timeout){
+    await page.locator('.badge').getByText(status,{exact:true}).or(page.locator('.badge').filter({hasText:new RegExp('^'+status+'$')})).first().waitFor({timeout})
+    console.log(new Date().toISOString(),status)
+  }
+  await checkStatus('Online',20000)
+  assert.equal(await page.locator('article').count(),4)
+  assert.equal(await page.locator('article').getByText('Нет данных').count(),0)
+  assert.equal(await page.getByText('Нет связи').count(),0)
+  for(const [width,height] of [[1366,840],[390,844]]){
+    await page.setViewportSize({width,height})
+    for(const theme of ['light','dark']){
+      await page.evaluate(()=>document.fonts.ready)
+      assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth))
+      await page.screenshot({path:'/tmp/'+theme+width+'.png',fullPage:true})
+      await page.getByLabel(theme==='light'?'Тёмная тема':'Светлая тема').click()
+    }
+  }
+  if(process.env.CYCLE){
+    console.log('stop agent')
+    await checkStatus('Unstable',90000)
+    await checkStatus('Offline',65000)
+    console.log('start agent')
+    await checkStatus('Online',120000)
+  }
+  await page.getByLabel('Выйти').click()
+  await page.getByLabel('Логин').waitFor()
+}
+
+async function main(){
+  const cert=new X509Certificate(readFileSync('/tmp/local.crt'))
+  const pin=createHash('sha256').update(cert.publicKey.export({type:'spki',format:'der'})).digest('base64')
+  const {address}=await lookup('nginx',{family:4})
+  const browser=await chromium.launch({executablePath:'/usr/bin/chromium',
+    args:['--host-resolver-rules=MAP localhost '+address,'--ignore-certificate-errors-spki-list='+pin]})
+  try{await test(browser)}finally{await browser.close()}
+}
+main().catch(e=>{console.error(e);process.exitCode=1})
