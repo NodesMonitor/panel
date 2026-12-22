@@ -103,6 +103,12 @@ async function test(browser){
     assert.ok(await detail.getByText('Приём',{exact:true}).count()>0)
     assert.ok(await detail.getByText('Чтение',{exact:true}).count()>0)
     assert.ok(await detail.getByText('Память RSS',{exact:true}).count()>0)
+    if(process.env.QUEUE){
+      await detail.getByText('Пакетов в очереди',{exact:true}).waitFor()
+      assert.match(await detail.locator('dl').last().innerText(),/из 20 МиБ/)
+      assert.equal(await detail.getByText('Потеряно из буфера',{exact:true}).count(),1)
+      assert.equal(await detail.getByRole('alert').count(),0)
+    }
     for (const label of ['Приём','Чтение']){
       const speed=detail.locator('.transfer').filter({hasText:label}).first()
       await speed.locator('strong').filter({hasText:/Б\/с/}).first().waitFor({timeout:75000})
