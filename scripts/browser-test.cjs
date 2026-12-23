@@ -113,7 +113,17 @@ async function test(browser){
     await page.getByText('Создать сервер').click()
     const token=await page.getByLabel('Токен',{exact:true}).inputValue()
     assert.ok(token.length>60)
-    writeFileSync('/tmp/token',token+'\n',{mode:0o600,flag:'wx'})
+    if(process.env.INSTALL){
+      await page.context().grantPermissions(['clipboard-write','clipboard-read'])
+      await page.getByRole('button',{name:'Скопировать команду'}).click()
+      await page.getByText('Команда скопирована').waitFor()
+      const command=await page.evaluate(()=>navigator.clipboard.readText())
+      assert.ok(command.includes('/install/agent.sh') && command.endsWith('<<<'+token+'); }'))
+      assert.ok(!command.split('<<<')[0].includes(token))
+      await page.evaluate(()=>navigator.clipboard.writeText(''))
+    }else{
+      writeFileSync('/tmp/token',token+'\n',{mode:0o600,flag:'wx'})
+    }
     await page.getByText('К серверу').click()
     await page.locator('.details').getByText('Ожидание подключения').waitFor()
     console.log('waiting')

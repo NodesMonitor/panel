@@ -20,6 +20,13 @@ server {
 server {
     listen 443 ssl;
     server_name ${AGENT_HOST};
+    location ~ "^/install/agent(\.sh|-(amd64|arm64)\.tar\.gz)$" {
+        root /;
+        disable_symlinks on;
+        limit_except GET { deny all; }
+        add_header Cache-Control "no-store";
+        default_type application/octet-stream;
+    }
     location ~ "^/releases/(agent|helper)-[0-9]{1,5}\.[0-9]{1,5}\.[0-9]{1,5}-(amd64|arm64)\.nmu$" {
         root /;
         disable_symlinks on;

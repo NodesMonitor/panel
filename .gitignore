@@ -8,6 +8,7 @@
 *.pfx
 /secrets/
 /releases/
+/install/
 
 # Рабочие файлы
 .idea/
