@@ -37,8 +37,18 @@ curl --cacert secrets/tls.crt https://localhost:8443/ready
 | Agent и Helper | 0.3.0, Debian 13 AMD64. Проверен приём от Agent 0.2.0 |
 | Контракт агента | monitoring 94baa6a, v1, расширяет 486d38f и a5fdf6f |
 | Внутренний контракт Backend и Monitoring | monitoring a7947fa, v1 с ListNodes |
-| Backend | 001_accounts, 002_nodes, 003_fleet, 004_agent_check, 005_observation, 006_incidents |
-| Monitoring | 001_metrics, 002_resources, 003_history, 004_buffer_history, 005_availability |
+| Backend | 001_accounts, 002_nodes, 003_fleet, 004_agent_check, 005_observation, 006_incidents, 007_rules, 008_notifications |
+| Monitoring | 001_metrics, 002_resources, 003_history, 004_buffer_history, 005_availability, 006_thresholds |
+
+### Обновление правил и уведомлений
+
+Сохраните копию БД. Обновите panel, выполните `python scripts/init-local.py` из каталога panel и сохраните новый файл secrets/notifications отдельно от резервной копии БД. Скрипт не заменяет существующие ключи, пароли и сертификаты. Для самостоятельной подготовки ключа используйте 32 криптографически случайных байта в шестнадцатеричной записи. Файл передаётся только в Backend. При потере ключа потребуется повторно задать токены ботов.
+
+Далее обновите Backend, Monitoring и Frontend в этом порядке. Миграции выполняются автоматически. Изменений Agent, Helper и gRPC-контрактов не требуется. До включения первого правила инциденты ресурсов не создаются.
+
+В «Уведомлениях» включите нужные правила и сохраните каждое. Для Telegram откройте чат с ботом и запустите его или добавьте бота в группу с правом отправки сообщений. Укажите числовой ID чата и токен бота в панели через HTTPS или локальный вход на 127.0.0.1. Включите отправку, сохраните настройки и нажмите «Отправить тест». Сверьте статус в истории с сообщением в чате. Backend должен иметь исходящий доступ к api.telegram.org по HTTPS. Интеграция использует [sendMessage](https://core.telegram.org/bots/api#sendmessage) и учитывает [ограничения частоты](https://core.telegram.org/bots/api#responseparameters).
+
+### Предыдущие обновления
 
 Для доступности и журнала инцидентов обновите Compose, затем Backend, Monitoring и Frontend. Перед миграциями сохраните резервную копию БД. Миграции выполняются автоматически. Agent и Helper 0.3.0 менять не нужно. Нужен один экземпляр каждого центрального сервиса. При недоступности Redis переходы сохраняются в PostgreSQL, журнал догоняет их после восстановления. История доступности начинается с первых наблюдений новой версии.
 
