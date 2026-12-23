@@ -34,10 +34,10 @@ curl --cacert secrets/tls.crt https://localhost:8443/ready
 
 | Компонент | Проверенная версия |
 | --- | --- |
-| Agent и Helper | 0.3.0, Debian 13 AMD64. Проверен приём от Agent 0.2.0 |
-| Контракт агента | monitoring 94baa6a, v1, расширяет 486d38f и a5fdf6f |
-| Внутренний контракт Backend и Monitoring | monitoring a7947fa, v1 с ListNodes |
-| Backend | 001_accounts, 002_nodes, 003_fleet, 004_agent_check, 005_observation, 006_incidents, 007_rules, 008_notifications |
+| Agent и Helper | 0.4.0, Debian 13 AMD64. Проверен приём от Agent 0.3.0 |
+| Контракт агента | monitoring 1839716, v1, расширяет 94baa6a |
+| Внутренний контракт Backend и Monitoring | monitoring 1839716, v1 с ExchangeUpdate |
+| Backend | 001_accounts, 002_nodes, 003_fleet, 004_agent_check, 005_observation, 006_incidents, 007_rules, 008_notifications, 009_updates |
 | Monitoring | 001_metrics, 002_resources, 003_history, 004_buffer_history, 005_availability, 006_thresholds |
 
 ### Обновление правил и уведомлений
@@ -78,3 +78,11 @@ TCP по умолчанию отключён. В .env задайте TCP_TARGETS
 [Agent и Helper](https://github.com/NodesMonitor/agent) устанавливаются на наблюдаемые серверы отдельно.
 
 [Подготовка рабочего места и первая сквозная проверка](docs/development.md)
+
+## Ручные обновления нод
+
+Сохраните копию БД. Подготовьте каталог releases рядом с docker-compose.yml (для локального запуска это делает scripts/init-local.py). Сначала обновите Backend с автоматической миграцией 009_updates, затем Monitoring, Nginx и Frontend. Убедитесь, что Backend и Nginx видят каталог только для чтения. Проверьте `docker compose exec nginx nginx -t`. Отдельной миграции Monitoring нет.
+
+Для первой установки поддержки обновлений нужен [доверенный комплект с открытым ключом](https://github.com/NodesMonitor/agent#обновление-одной-ноды-с-040). Старые агенты продолжают передавать метрики. Файлы вида agent-0.4.1-amd64.nmu и helper-0.4.1-arm64.nmu добавляйте в releases только после окончания подписи. Они доступны на агентском HTTPS-хосте без авторизации по пути /releases/имя-файла. Не размещайте там секреты. Закрытый ключ хранится отдельно у подписанта.
+
+В «Агентах» запустите обновление одного компонента на тестовой ноде. Сверьте версию после установки и новый сигнал. При неполадке откройте журнал ноды. На изолированном стенде проверьте отказ для неподписанного файла, повторную доставку одного ID и возврат старой версии при отсутствии подтверждения за 75 секунд. Удалите тестовые пакеты из каталога. Наличие файла в каталоге не означает, что он прошёл локальную проверку Helper.
