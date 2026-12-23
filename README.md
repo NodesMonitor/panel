@@ -34,11 +34,15 @@ curl --cacert secrets/tls.crt https://localhost:8443/ready
 
 | Компонент | Проверенная версия |
 | --- | --- |
-| Agent и Helper | 0.1.0 и 0.2.0, Debian 13 AMD64 |
-| Контракт агента | monitoring 486d38f, v1, совместим с a5fdf6f |
+| Agent и Helper | 0.3.0, Debian 13 AMD64. Проверен приём от Agent 0.2.0 |
+| Контракт агента | monitoring 94baa6a, v1, расширяет 486d38f и a5fdf6f |
 | Внутренний контракт Backend и Monitoring | monitoring a7947fa, v1 с ListNodes |
-| Backend | 001_accounts, 002_nodes, 003_fleet |
-| Monitoring | 001_metrics, 002_resources, 003_history |
+| Backend | 001_accounts, 002_nodes, 003_fleet, 004_agent_check |
+| Monitoring | 001_metrics, 002_resources, 003_history, 004_buffer_history |
+
+Для надёжной доставки обновляйте компоненты в порядке Backend → Monitoring → Frontend → Agent и Helper 0.3.0. Новому Agent нужны подтверждения с session_id. Старая версия Monitoring их не возвращает. Миграция Backend 004 позволяет Monitoring проверить ключ зарегистрированной ноды при недоступности Python. Миграция Monitoring 004 добавляет историю размера очереди и числа пакетов. Настройки Nginx и Redis сохраняются.
+
+На ноде повторите установку с комплектом 0.3.0. Контейнер получает доступ на запись только к выделенному каталогу данных /opt/nodemonitor/data/queue. Для пакетов предусмотрено до 20 МиБ. Сохраните этот каталог и credentials.json при переустановке. При восстановлении связи свежий Heartbeat идёт перед накопленными измерениями.
 
 Для графиков истории обновите сначала Monitoring, затем Frontend. Менять Agent, Backend и Nginx не требуется. Перед обновлением сохраните резервную копию БД. Миграция 003 включает автоматическую свёртку исходных пакетов старше суток. Через 7 и 30 дней детализация меняется с 5 минут до 15 минут и часа соответственно. Срок хранения часовых данных — 365 дней. После свёртки полные исходные пакеты доступны только в ранее созданной копии. [Подробности хранения и API](https://github.com/NodesMonitor/monitoring#история-и-хранение).
 
