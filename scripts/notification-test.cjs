@@ -58,6 +58,7 @@ async function test(page) {
       await cpu.waitFor()
     }
     for(const theme of ['light','dark']){
+      await page.evaluate(()=>window.scrollTo(0,0))
       await page.evaluate(()=>document.fonts.ready)
       await page.evaluate(()=>Promise.all(document.getAnimations().map(a=>a.finished.catch(()=>{}))))
       assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth))
