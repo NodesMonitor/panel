@@ -6,6 +6,42 @@ const {X509Certificate,createHash} = require('node:crypto')
 const assert = require('node:assert/strict')
 const local = process.env.LOCAL_HTTP === '1'
 
+async function checkAvailability(page,name){
+  const nav=(label)=>page.getByRole('button',{name:label,exact:true}).filter({visible:true}).first().click()
+  const fits=async()=>assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth))
+  const missing='/metrics/00000000-0000-0000-0000-000000000001/availability?period=24h'
+  assert.equal(await page.evaluate(async path=>(await fetch(path)).status,missing),403)
+  for(const width of [390,1366]){
+    await page.setViewportSize({width,height:840})
+    if(width===390) await nav('Ещё')
+    await nav('Доступность')
+    for(const period of ['7 дней','30 дней','90 дней','24 ч']){
+      await nav(period)
+      await page.locator('.availability .recovery').first().waitFor()
+    }
+    for(const theme of ['light','dark']){
+      await page.evaluate(()=>Promise.all(document.getAnimations().map(a=>a.finished.catch(()=>{}))))
+      await fits()
+      await page.screenshot({path:'/tmp/availability-'+theme+width+'.png',fullPage:true})
+      await page.getByLabel(theme==='light'?'Тёмная тема':'Светлая тема').click()
+    }
+    await page.locator('.node-jump').filter({hasText:name}).click()
+    await page.locator('.signal-summary .uptime-track').first().waitFor()
+    await nav('Инциденты')
+    await nav('Активные')
+    await page.locator('.incidents p,.event-row').first().waitFor()
+    await nav('Все')
+    if(process.env.RECOVERED){
+      const row=page.locator('.event-row').filter({hasText:name}).first()
+      await row.getByText(/Восстановлено/).waitFor()
+      await fits()
+      await page.screenshot({path:'/tmp/incidents-'+width+'.png',fullPage:true})
+      await row.click()
+      await page.locator('.details h2').filter({hasText:name}).waitFor()
+    }
+  }
+}
+
 async function checkHistory(page) {
   const missing='/metrics/00000000-0000-0000-0000-000000000001/history?period=1h&group=memory'
   assert.equal(await page.evaluate(async path=>(await fetch(path)).status,missing),403)
@@ -56,7 +92,7 @@ async function test(browser){
   const sockets = []
   const resources = []
   page.on('request', request => {
-    if (/^\/metrics\/[a-f0-9-]{36}(\/history)?$/.test(new URL(request.url()).pathname)) resources.push(request.url())
+    if (/^\/metrics\/[a-f0-9-]{36}(\/(history|availability))?$/.test(new URL(request.url()).pathname)) resources.push(request.url())
   })
   page.on('websocket', socket => sockets.push(new URL(socket.url()).protocol))
   await page.goto(local ? 'http://127.0.0.1:8080/' : 'https://localhost/')
@@ -143,6 +179,7 @@ async function test(browser){
   }
   await page.locator('.row').filter({hasText:name}).click()
   await checkStatus('Online',15000)
+  if(process.env.AVAILABILITY) await checkAvailability(page,name)
   await page.locator('header .avatar').click()
   await page.getByRole('button',{name:'Выйти'}).click()
   await page.getByLabel('Логин').waitFor()
@@ -150,9 +187,10 @@ async function test(browser){
     const url=resources.find(value=>value.includes('/history?'))
     assert.ok(url)
     // Keep the browser's TLS pin and local host mapping for these requests.
-    for (const path of [url,'/metrics/sparks']){
+    for (const path of [url,'/metrics/sparks','/metrics/availability?period=24h']){
       assert.equal(await page.evaluate(async value=>(await fetch(value)).status,path),403)
     }
+    assert.equal(await page.evaluate(async()=>(await fetch('/api/incidents')).status),401)
   }
 }
 
