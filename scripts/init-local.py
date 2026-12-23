@@ -11,11 +11,11 @@ if not Path(".env").exists():
     shutil.copyfile(".env.example", ".env")
 root = Path("secrets")
 root.mkdir(exist_ok=True)
-for name in ("postgres", "backend", "monitoring", "admin"):
+for name in ("postgres", "backend", "monitoring", "admin", "notifications"):
     path = root / name
     if not path.exists():
         with path.open("x") as f:
-            f.write(secrets.token_hex(24))
+            f.write(secrets.token_hex(32 if name == "notifications" else 24))
         # Compose монтирует файлы напрямую. Доступ на хосте ограничен каталогом 0700.
         if os.name == "posix":
             path.chmod(0o444)

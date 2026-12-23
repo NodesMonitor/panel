@@ -25,7 +25,7 @@ services:
       retries: 10
   backend:
     image: ${BACKEND_IMAGE:-ghcr.io/nodesmonitor/backend:0.1.0}
-    secrets: [backend, admin]
+    secrets: [backend, admin, notifications]
     environment:
       AGENT_ENDPOINT: ${AGENT_HOST:-agent.nodemonitor.test}:${AGENT_PORT:-8443}
       TCP_TARGETS: ${TCP_TARGETS:-}
@@ -92,3 +92,4 @@ secrets:
   backend: {file: ./secrets/backend}
   monitoring: {file: ./secrets/monitoring}
   admin: {file: ./secrets/admin}
+  notifications: {file: ./secrets/notifications}
