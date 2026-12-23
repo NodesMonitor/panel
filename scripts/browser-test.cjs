@@ -41,7 +41,7 @@ async function checkHistory(page) {
       if(await resource.locator('option').count()>1) await resource.selectOption({index:1})
     }
   }
-  for(const key of ['rss','traffic']){
+  for(const key of ['rss','traffic',...(process.env.QUEUE?['buffer','backlog']:[])]){
     await history.getByLabel('Показатель агента').selectOption(key)
     await chart.waitFor()
   }
