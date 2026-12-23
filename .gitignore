@@ -7,6 +7,7 @@
 *.p12
 *.pfx
 /secrets/
+/releases/
 
 # Рабочие файлы
 .idea/

@@ -20,6 +20,12 @@ server {
 server {
     listen 443 ssl;
     server_name ${AGENT_HOST};
+    location ~ "^/releases/(agent|helper)-[0-9]{1,5}\.[0-9]{1,5}\.[0-9]{1,5}-(amd64|arm64)\.nmu$" {
+        root /;
+        disable_symlinks on;
+        limit_except GET { deny all; }
+        default_type application/octet-stream;
+    }
     location /agent.v1.Telemetry/ {
         grpc_read_timeout 120s;
         grpc_send_timeout 120s;

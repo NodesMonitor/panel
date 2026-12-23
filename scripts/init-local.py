@@ -11,6 +11,10 @@ if not Path(".env").exists():
     shutil.copyfile(".env.example", ".env")
 root = Path("secrets")
 root.mkdir(exist_ok=True)
+if not Path("releases").exists():
+    Path("releases").mkdir()
+    if os.name == "posix":
+        Path("releases").chmod(0o755)
 for name in ("postgres", "backend", "monitoring", "admin", "notifications"):
     path = root / name
     if not path.exists():
