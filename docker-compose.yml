@@ -29,6 +29,7 @@ services:
     volumes: [./releases:/releases:ro, ./install:/install:ro]
     environment:
       AGENT_ENDPOINT: ${AGENT_HOST:-agent.nodemonitor.test}:${AGENT_PORT:-8443}
+      TCP_PEER_FROM_NGINX: ${TCP_PEER_FROM_NGINX:-1}
       TCP_TARGETS: ${TCP_TARGETS:-}
     depends_on:
       db: {condition: service_healthy}
@@ -40,6 +41,7 @@ services:
   monitoring:
     image: ${MONITORING_IMAGE:-ghcr.io/nodesmonitor/monitoring:0.1.0}
     environment:
+      TCP_PEER_FROM_NGINX: ${TCP_PEER_FROM_NGINX:-1}
       TCP_TARGETS: ${TCP_TARGETS:-}
     secrets: [monitoring]
     depends_on:

@@ -34,6 +34,7 @@ server {
         default_type application/octet-stream;
     }
     location /agent.v1.Telemetry/ {
+        grpc_set_header x-nm-peer $remote_addr;
         grpc_read_timeout 120s;
         grpc_send_timeout 120s;
         grpc_pass grpc://telemetry;
