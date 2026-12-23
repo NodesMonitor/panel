@@ -28,6 +28,7 @@ services:
     secrets: [backend, admin]
     environment:
       AGENT_ENDPOINT: ${AGENT_HOST:-agent.nodemonitor.test}:${AGENT_PORT:-8443}
+      TCP_TARGETS: ${TCP_TARGETS:-}
     depends_on:
       db: {condition: service_healthy}
     healthcheck:
@@ -37,6 +38,8 @@ services:
       retries: 20
   monitoring:
     image: ${MONITORING_IMAGE:-ghcr.io/nodesmonitor/monitoring:0.1.0}
+    environment:
+      TCP_TARGETS: ${TCP_TARGETS:-}
     secrets: [monitoring]
     depends_on:
       db: {condition: service_healthy}
