@@ -135,15 +135,15 @@ PY
   mkdir -p /opt
   work=$(mktemp -d /opt/.nodemonitor-panel.XXXXXXXX)
   trap cleanup EXIT
-  fetch panel cd32b3bb1359b0510e286971c54e0344a4eb9015 720ed4e84ff35f48da4edc64605c1abbfd61a654485e8ade261c54effd16d0d5
-  fetch frontend 9a1529caff984000bff43fab8da3743555eaf789 3d364318f697e132a37909fd1e3ac416bc944c84e1ef26abbf06c729339a655b
-  fetch backend c1c521bcc658b8de1c08aabf25c3cfb6799195aa a30cedfe7e0ff4d31f678c052a9c6a9495ad7db98114167225d3210836fa300a
-  fetch monitoring 0d770d4b951d3b3fd36e4c12bc13fc39fc0b5669 6ade07652f9afb8266059ef9ffe517540811021f845f0abc9a22689608275b05
-  fetch agent 6480ae2f4bae5aea74705b044c9c8b5ec6746d67 ef24d705ba325b2cdfd0fb14463a8308826303007e5401d58eaf153bc281aa6f
+  fetch panel 58b3e61ea09f8b768cc23b43aa4ddca8015876b8 28218994b34a1b29ecbd3349cf0a1955e587d1cb1045acb3bb19a0e0da740612
+  fetch frontend 8092a137bf13ed1aa2b04dba9d1d9f82bd3b0329 8d2e35b89c2fed7abe669ed5830f59de2d5c0297f312e8eef25fbe86db06e899
+  fetch backend 85fe25626078e48e23262e930a151185c425cd04 f95f97e844ca97f87e03f3f129f13d1e66aadcde2c362dbaab2312f71c0c01f6
+  fetch monitoring 4364dd5326b7a8e73a6b877d454c557ce7b542e5 115aa5ddc9e972521a9991820dda694e1acf8bfa849535dfa69769373fc7e32f
+  fetch agent ef0a1e2fb99b3491f5bfa6459e2cb5457000b760 b904b70276efa81ccf58a42cabf15848dc2c678d53ea1bfb7e99dc337bc26741
   cd "$work/panel"
   local name arch
   for name in frontend backend monitoring; do
-    docker build -t "nodemonitor-$name:panel-cd32b3b" "$work/$name"
+    docker build -t "nodemonitor-$name:panel-58b3e61" "$work/$name"
   done
   for arch in amd64 arm64; do
     docker build --target bundle --build-arg BUILDPLATFORM="linux/$native" --build-arg TARGETARCH="$arch" \
@@ -165,7 +165,7 @@ PY
     printf 'BIND=127.0.0.1\nHTTPS_PORT=8443\nAGENT_PORT=8443\nPANEL_HOST=localhost\nAGENT_HOST=agent.nodemonitor.test\n' >.env
     args+=(--ca secrets/tls.crt)
   fi
-  printf 'FRONTEND_IMAGE=nodemonitor-frontend:panel-cd32b3b\nBACKEND_IMAGE=nodemonitor-backend:panel-cd32b3b\nMONITORING_IMAGE=nodemonitor-monitoring:panel-cd32b3b\n' >>.env
+  printf 'FRONTEND_IMAGE=nodemonitor-frontend:panel-58b3e61\nBACKEND_IMAGE=nodemonitor-backend:panel-58b3e61\nMONITORING_IMAGE=nodemonitor-monitoring:panel-58b3e61\n' >>.env
   python3 scripts/init-local.py
   python3 scripts/prepare-agent.py "${args[@]}"
   docker compose config --quiet
