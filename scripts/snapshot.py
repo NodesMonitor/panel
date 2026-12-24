@@ -11,7 +11,7 @@ from contextlib import contextmanager
 
 ROOT = Path(__file__).resolve().parents[1]
 PARTS = ("docker-compose.yml", "docker-compose.override.yml", ".env", ".installed",
-         "nginx", "scripts", "install", "releases", "secrets", "install.sh", "README.md")
+         "nginx", "scripts", "compose.loopback.yml", "install", "releases", "secrets", "install.sh", "README.md")
 VOLUMES = {"db": "pg", "redis": "cache"}
 
 

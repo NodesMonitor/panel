@@ -1,9 +1,11 @@
 import tempfile
+from contextlib import contextmanager
 import unittest
 from pathlib import Path
 from unittest.mock import patch
 
 import snapshot
+import update
 
 
 class SnapshotTest(unittest.TestCase):
@@ -25,6 +27,34 @@ class SnapshotTest(unittest.TestCase):
         with self.assertRaisesRegex(RuntimeError, "тома заняты"):
             snapshot.populate(None, None, {"stores": {k: k for k in snapshot.VOLUMES}})
         docker.assert_not_called()
+
+
+    def test_failed_upgrade_restores_previous_directory(self):
+        with tempfile.TemporaryDirectory() as folder:
+            home = Path(folder) / "panel"
+            home.mkdir()
+            (home / ".installed").write_text("old")
+
+            def build(current, stage, version, suffix):
+                stage.mkdir()
+                (stage / ".installed").write_text("new")
+
+            @contextmanager
+            def snapshot_context(*args, **kwargs):
+                try:
+                    yield
+                finally:
+                    self.assertEqual((home / ".installed").read_text(), "old")
+
+            def fail(path):
+                self.assertEqual((path / ".installed").read_text(), "new")
+                raise RuntimeError("not ready")
+
+            with patch.object(update, "prepare", build), patch.object(update, "snapshot", snapshot_context), \
+                    patch.object(update, "verify"), patch.object(update, "populate"), \
+                    patch.object(update, "docker"), patch.object(update, "startup", fail):
+                with self.assertRaisesRegex(RuntimeError, "not ready"):
+                    update.update(home, "test")
 
 
 if __name__ == "__main__":

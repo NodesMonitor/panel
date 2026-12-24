@@ -1,0 +1,74 @@
+"""Switch standalone panels to new volumes. Keep the previous pair for rollback."""
+import os
+from pathlib import Path
+import re
+import sys
+import uuid
+
+from snapshot import (PARTS, ROOT, config, copy_runtime, docker, lock, populate, require,
+                      snapshot, startup, storage, verify)
+
+
+def prepare(home, stage, version, suffix):
+    require((home / ".installed").is_file(), "Требуется установка через install.sh")
+    require(re.fullmatch(r"[a-z0-9.-]+", version), "Некорректная версия")
+    local = ("secrets", "releases", ".env", ".installed", "docker-compose.override.yml")
+    copy_runtime(ROOT, stage, (part for part in PARTS if part not in local))
+    copy_runtime(home, stage, ("secrets", "releases", ".env", ".installed"))
+    env = stage / ".env"
+    value = env.read_text()
+    for service in ("backend", "frontend", "monitoring"):
+        value, count = re.subn(rf"(?m)^{service.upper()}_IMAGE=.*$",
+                               f"{service.upper()}_IMAGE=nodemonitor-{service}:{version}", value)
+        require(count == 1, f"Проверьте .env для {service}")
+    env.write_text(value)
+    override = home / "docker-compose.override.yml"
+    previous = override.read_text() if override.is_file() else ""
+    custom = previous.partition("# NodeMonitor storage\n")[0].strip()
+    require(not custom or custom == (ROOT / "compose.loopback.yml").read_text().strip(),
+            "Сначала перенесите локальные изменения Compose")
+    name = config(home)["name"]
+    base = (ROOT / "compose.loopback.yml").read_text() if custom else ""
+    (stage / "docker-compose.override.yml").write_text(
+        base + f"\n# NodeMonitor storage\nvolumes:\n  pg:\n    name: {name}_pg_{suffix}\n"
+        f"  cache:\n    name: {name}_cache_{suffix}\n")
+    data = config(stage)
+    for service in ("backend", "frontend", "monitoring"):
+        require(data["services"][service]["image"] == f"nodemonitor-{service}:{version}",
+                "Проверьте переменные образов в окружении")
+    require(data["name"] == name and not set(storage(data).values()).intersection(
+        storage(config(home)).values()), "Новые тома не изолированы")
+
+
+def update(home, version):
+    suffix = uuid.uuid4().hex[:12]
+    stage = home.with_name(home.name + ".next-" + suffix)
+    old = home.with_name(home.name + ".previous-" + suffix)
+    dest = home.with_name(home.name + ".backup-" + suffix)
+    prepare(home, stage, version, suffix)
+    print(f"Копия {dest}\nПредыдущая установка {old}", flush=True)
+    with snapshot(dest, home, switching=True):
+        meta = verify(dest)
+        docker("compose", "down", home=home)
+        home.rename(old)
+        try:
+            stage.rename(home)
+            populate(dest, home, meta)
+            startup(home)
+        except BaseException:
+            print("Восстановление предыдущей версии", flush=True)
+            try:
+                if home.exists():
+                    docker("compose", "down", home=home, timeout=120)
+            finally:
+                if home.exists():
+                    home.rename(stage)
+                old.rename(home)
+            raise
+    print("Панель обновлена")
+
+
+if __name__ == "__main__":
+    os.umask(0o077)
+    with lock():
+        update(Path(sys.argv[1]).resolve(), sys.argv[2])
