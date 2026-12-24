@@ -1,0 +1,28 @@
+name: Panel
+on: [push, pull_request]
+permissions:
+  contents: read
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.13'
+      - name: Check installer syntax and local configuration
+        run: |
+          bash -n install.sh
+          bash -n scripts/agent.sh
+          sh -n scripts/init-db.sh
+          python scripts/init-local.py
+          docker compose config --quiet
+          for override in compose.local.yml compose.loopback.yml; do
+            docker compose -f docker-compose.yml -f "$override" config --format json |
+              python scripts/check-loopback.py
+          done
+      - name: Verify pinned GitHub archives and protocol clients
+        run: |
+          python -m pip install grpcio-tools==1.86.1
+          python scripts/check-install.py
