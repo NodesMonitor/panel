@@ -1,0 +1,6 @@
+services:
+  nginx:
+    ports:
+      - "127.0.0.1:${LOCAL_HTTP_PORT:-8080}:8080"
+    volumes:
+      - ./nginx/loopback.conf:/etc/nginx/conf.d/loopback.conf:ro
