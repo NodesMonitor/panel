@@ -25,7 +25,7 @@ services:
       retries: 10
   backend:
     image: ${BACKEND_IMAGE:-ghcr.io/nodesmonitor/backend:0.1.0}
-    secrets: [backend, admin, notifications]
+    secrets: [backend, admin, notifications, control]
     volumes: [./releases:/releases:ro, ./install:/install:ro]
     environment:
       BACKEND_WORKERS: external
@@ -56,7 +56,7 @@ services:
     environment:
       TCP_PEER_FROM_NGINX: ${TCP_PEER_FROM_NGINX:-1}
       TCP_TARGETS: ${TCP_TARGETS:-}
-    secrets: [monitoring]
+    secrets: [monitoring, control]
     depends_on:
       db: {condition: service_healthy}
       backend: {condition: service_healthy}
@@ -111,3 +111,5 @@ secrets:
   monitoring: {file: ./secrets/monitoring}
   admin: {file: ./secrets/admin}
   notifications: {file: ./secrets/notifications}
+
+  control: {file: ./secrets/control}

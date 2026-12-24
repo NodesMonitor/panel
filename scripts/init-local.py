@@ -15,7 +15,7 @@ if not Path("releases").exists():
     Path("releases").mkdir()
     if os.name == "posix":
         Path("releases").chmod(0o755)
-for name in ("postgres", "backend", "monitoring", "admin", "notifications"):
+for name in ("postgres", "backend", "monitoring", "admin", "notifications", "control"):
     path = root / name
     if not path.exists():
         with path.open("x") as f:
