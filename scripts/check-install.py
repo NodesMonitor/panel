@@ -30,7 +30,7 @@ def pins(script):
 
 
 def files(repo, commit, digest):
-    url = f"https://codeload.github.com/NodesMonitor/{repo}/tar.gz/{commit}"
+    url = f"https://codeload.github.com/nodesmonitor/{repo}/tar.gz/{commit}"
     with urlopen(url, timeout=60) as response:
         data = response.read()
     if hashlib.sha256(data).hexdigest() != digest:

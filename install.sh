@@ -4,6 +4,7 @@ set -euo pipefail
 umask 077
 root=/opt/nodemonitor-panel
 mode=public
+upgrade=0
 public_key=
 work=
 container_id=
@@ -17,7 +18,7 @@ fetch() {
   local repo=$1 commit=$2 checksum=$3
   echo "Загрузка $repo ($commit)"
   curl -qfsS --proto '=https' --connect-timeout 15 --max-time 180 --retry 2 \
-    "https://codeload.github.com/NodesMonitor/$repo/tar.gz/$commit" -o "$work/$repo.tar.gz"
+    "https://codeload.github.com/nodesmonitor/$repo/tar.gz/$commit" -o "$work/$repo.tar.gz"
   echo "$checksum  $work/$repo.tar.gz" | sha256sum --check --status || fail "Не совпала контрольная сумма $repo"
   mkdir "$work/$repo"
   (umask 022; tar --no-same-owner --strip-components=1 -xzf "$work/$repo.tar.gz" -C "$work/$repo")
@@ -47,7 +48,7 @@ deploy() {
   docker compose config --quiet
   docker compose up -d --wait --wait-timeout 240
   docker compose exec -T nginx nginx -t
-  if [[ -f docker-compose.override.yml ]]; then
+  if grep -qx PANEL_HOST=localhost .env; then
     echo 'Локальная панель доступна на http://127.0.0.1:8080'
   else
     echo "Панель доступна на https://$(sed -n 's/^PANEL_HOST=//p' .env)"
@@ -89,6 +90,7 @@ main() {
   case $(uname -m) in x86_64) native=amd64 ;; aarch64) native=arm64 ;; *) fail 'Нужна AMD64 или ARM64.' ;; esac
   while (($#)); do
     case $1 in
+      --update) upgrade=1 ;;
       --local) mode=local ;;
       --public-key) shift; public_key=$(realpath "${1:?Укажите release.pub}") ;;
       *) fail "Неизвестный параметр $1" ;;
@@ -97,31 +99,37 @@ main() {
   done
   exec 9>/run/nodemonitor-panel-install.lock
   flock -n 9 || fail 'Установка уже выполняется.'
-  if [[ -f $root/.installed && ! -L $root ]]; then
+  if ((upgrade)); then
+    python3 -c 'import sys; sys.exit(sys.version_info < (3,10))' || fail 'Для обновления нужен Python 3.10+.'
+    [[ -f $root/.installed && ! -L $root ]] || fail 'Штатная установка не найдена.'
+    [[ -z $public_key ]] || fail 'При обновлении сохраняется действующий ключ.'
+    if grep -qx PANEL_HOST=localhost "$root/.env"; then mode=local; fi
+  elif [[ -f $root/.installed && ! -L $root ]]; then
     echo 'Используется установленная панель. Настройки и данные сохранены.'
     deploy
     return
   fi
-  [[ ! -e $root && ! -L $root ]] || fail "Каталог $root занят. Проверьте его содержимое."
-  local panel=localhost agent=agent.nodemonitor.test email consent
-  if [[ $mode == public ]]; then
-    read -rp 'Домен панели: ' panel </dev/tty
-    read -rp 'Домен агентов: ' agent </dev/tty
-    read -rp 'Email для сертификата: ' email </dev/tty
-    domain "$panel"; domain "$agent"
-    [[ $panel != "$agent" && $email == ?*@?*.* ]] || fail 'Нужны два разных домена и действующий email.'
-    read -rp "Принять условия Let's Encrypt (https://letsencrypt.org/repository/) и запросить сертификат? [y/N] " consent </dev/tty
-    [[ $consent == [yY] ]] || fail 'Выпуск сертификата отменён.'
-  fi
-  apt-get update -qq
-  dependencies
-  [[ -z $(docker ps -aq --filter label=com.docker.compose.project=nodemonitor) ]] || fail 'Обнаружена другая панель NodeMonitor.'
-  for volume in nodemonitor_pg nodemonitor_cache; do
-    if docker volume inspect "$volume" >/dev/null 2>&1; then
-      fail "Обнаружен существующий том $volume. Сначала восстановите настройки и секреты панели."
+  if ((!upgrade)); then
+    [[ ! -e $root && ! -L $root ]] || fail "Каталог $root занят. Проверьте его содержимое."
+    local panel=localhost agent=agent.nodemonitor.test email consent
+    if [[ $mode == public ]]; then
+      read -rp 'Домен панели: ' panel </dev/tty
+      read -rp 'Домен агентов: ' agent </dev/tty
+      read -rp 'Email для сертификата: ' email </dev/tty
+      domain "$panel"; domain "$agent"
+      [[ $panel != "$agent" && $email == ?*@?*.* ]] || fail 'Нужны два разных домена и действующий email.'
+      read -rp "Принять условия Let's Encrypt (https://letsencrypt.org/repository/) и запросить сертификат? [y/N] " consent </dev/tty
+      [[ $consent == [yY] ]] || fail 'Выпуск сертификата отменён.'
     fi
-  done
-  python3 - "$mode" <<'PY'
+    apt-get update -qq
+    dependencies
+    [[ -z $(docker ps -aq --filter label=com.docker.compose.project=nodemonitor) ]] || fail 'Обнаружена другая панель NodeMonitor.'
+    for volume in nodemonitor_pg nodemonitor_cache; do
+      if docker volume inspect "$volume" >/dev/null 2>&1; then
+        fail "Обнаружен существующий том $volume. Сначала восстановите настройки и секреты панели."
+      fi
+    done
+    python3 - "$mode" <<'PY'
 import socket
 import sys
 local = sys.argv[1] == "local"
@@ -132,29 +140,42 @@ for port in ((8080, 8443) if local else (80, 443)):
         except OSError:
             sys.exit(f"Порт {port} занят или недоступен. Установка остановлена.")
 PY
+  fi
   mkdir -p /opt
   work=$(mktemp -d /opt/.nodemonitor-panel.XXXXXXXX)
   trap cleanup EXIT
-  fetch panel 58b3e61ea09f8b768cc23b43aa4ddca8015876b8 28218994b34a1b29ecbd3349cf0a1955e587d1cb1045acb3bb19a0e0da740612
-  fetch frontend 8092a137bf13ed1aa2b04dba9d1d9f82bd3b0329 8d2e35b89c2fed7abe669ed5830f59de2d5c0297f312e8eef25fbe86db06e899
-  fetch backend 85fe25626078e48e23262e930a151185c425cd04 f95f97e844ca97f87e03f3f129f13d1e66aadcde2c362dbaab2312f71c0c01f6
-  fetch monitoring 4364dd5326b7a8e73a6b877d454c557ce7b542e5 115aa5ddc9e972521a9991820dda694e1acf8bfa849535dfa69769373fc7e32f
-  fetch agent ef0a1e2fb99b3491f5bfa6459e2cb5457000b760 b904b70276efa81ccf58a42cabf15848dc2c678d53ea1bfb7e99dc337bc26741
+  fetch panel a9cafc5eee3abbfc6c4f22ea2df417e3be222daf 70ed84f3dc82b78f13cc773ce2d93d797fecb42878d6a8580779b572c7ce3e55
+  fetch frontend ed7a984a3232e794b8f01c6a6b5d8da2d5767dc7 d2cac29430c0fb132992fcdb067f62f6bdadbf384f1433bfab12c16ede1c01cf
+  fetch backend 8c4f6cfe6dc184cef654004f63018e67bb873ab2 5714a16c8edc21c2fc97b31252fec707ee4a3881ad788541e2a901c8b48e2332
+  fetch monitoring 84a5c8dbfea1046ce32d4abe3c913a3d4ce026b6 84eb530b373ca833a994e4de207c95ee6d5851bcd9c65e28b9431752bf942759
+  fetch agent 1ebbd8ef0f8da2b7c7d43b6e1860a7cdbd541f5b 9367d5c2b92fdf63d3a539f7a8dc36bff5ed0652673220d4fa080ac5a8b75445
   cd "$work/panel"
-  local name arch
+  local name arch version=panel-a9cafc5
+  if ((upgrade)); then version+="-$(basename "$work" | sha256sum | cut -c1-10)"; fi
   for name in frontend backend monitoring; do
-    docker build -t "nodemonitor-$name:panel-58b3e61" "$work/$name"
+    docker build -t "nodemonitor-$name:$version" "$work/$name"
   done
   for arch in amd64 arm64; do
     docker build --target bundle --build-arg BUILDPLATFORM="linux/$native" --build-arg TARGETARCH="$arch" \
-      -t "nodemonitor-bundle:$arch-0.4.1" "$work/agent"
-    container_id=$(docker create "nodemonitor-bundle:$arch-0.4.1" /agent)
+      -t "nodemonitor-bundle:$arch-0.4.2" "$work/agent"
+    container_id=$(docker create "nodemonitor-bundle:$arch-0.4.2" /agent)
     mkdir "$work/$arch"
     docker cp "$container_id:/." "$work/$arch"
     docker rm "$container_id" >/dev/null
     container_id=
   done
   local args=(--amd64 "$work/amd64" --arm64 "$work/arm64")
+  if ((upgrade)); then
+    tar -tzf "$root/install/agent-amd64.tar.gz" >"$work/current-files"
+    if grep -Fxq release.pub "$work/current-files"; then
+      tar -xOzf "$root/install/agent-amd64.tar.gz" release.pub >"$work/release.pub"
+      args+=(--public-key "$work/release.pub")
+    fi
+    if [[ $mode == local ]]; then args+=(--ca "$root/secrets/tls.crt"); fi
+    python3 scripts/prepare-agent.py "${args[@]}"
+    python3 scripts/update.py "$root" "$version"
+    return
+  fi
   if [[ -n $public_key ]]; then args+=(--public-key "$public_key"); fi
   if [[ $mode == public ]]; then
     mkdir secrets
@@ -165,7 +186,7 @@ PY
     printf 'BIND=127.0.0.1\nHTTPS_PORT=8443\nAGENT_PORT=8443\nPANEL_HOST=localhost\nAGENT_HOST=agent.nodemonitor.test\n' >.env
     args+=(--ca secrets/tls.crt)
   fi
-  printf 'FRONTEND_IMAGE=nodemonitor-frontend:panel-58b3e61\nBACKEND_IMAGE=nodemonitor-backend:panel-58b3e61\nMONITORING_IMAGE=nodemonitor-monitoring:panel-58b3e61\n' >>.env
+  printf 'FRONTEND_IMAGE=nodemonitor-frontend:panel-a9cafc5\nBACKEND_IMAGE=nodemonitor-backend:panel-a9cafc5\nMONITORING_IMAGE=nodemonitor-monitoring:panel-a9cafc5\n' >>.env
   python3 scripts/init-local.py
   python3 scripts/prepare-agent.py "${args[@]}"
   docker compose config --quiet
