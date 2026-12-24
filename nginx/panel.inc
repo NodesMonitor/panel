@@ -5,7 +5,7 @@ add_header Referrer-Policy no-referrer always;
 proxy_set_header Host $http_host;
 location = /ready { proxy_pass http://metrics; }
 location = /api/ready { proxy_pass http://api/ready; }
-location = /api/login {
+location ~ ^/api/(login|password)$ {
     limit_req zone=login burst=6 nodelay;
     limit_req_status 429;
     proxy_pass http://api;
