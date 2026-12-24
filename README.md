@@ -57,9 +57,17 @@ curl --cacert secrets/tls.crt https://localhost:8443/ready
 | --- | --- |
 | Agent и Helper | 0.4.1, Debian 13 AMD64. Проверен приём от Agent 0.4.0 |
 | Контракт агента | monitoring 1839716, v1, расширяет 94baa6a |
-| Внутренний контракт Backend и Monitoring | monitoring 1839716, v1 с ExchangeUpdate |
+| Внутренний контракт Backend и Monitoring | monitoring 56360e9, v1 с ExchangeUpdate и Configuration.Read |
 | Backend | 001_accounts, 002_nodes, 003_fleet, 004_agent_check, 005_observation, 006_incidents, 007_rules, 008_notifications, 009_updates, 010_tcp |
-| Monitoring | 001_metrics, 002_resources, 003_history, 004_buffer_history, 005_availability, 006_thresholds, 007_tcp |
+| Monitoring | 001_metrics, 002_resources, 003_history, 004_buffer_history, 005_availability, 006_thresholds, 007_tcp, 008_configuration |
+
+### Переход на синхронизацию настроек по gRPC
+
+1. Сохраните резервную копию БД и каталога `secrets`. Обновите файлы Compose и выполните `python3 scripts/init-local.py` из каталога панели. Скрипт создаёт недостающий `secrets/control` и сохраняет существующие ключи. Для внешнего хранилища секретов создайте один общий ключ для Backend и Monitoring.
+2. Обновите Backend и worker на одном образе. Дождитесь готовности Backend. Только после этого запускайте новую версию Monitoring. Миграция `008_configuration` применяется автоматически.
+3. Проверьте готовность Monitoring и отсутствие повторяющихся ошибок синхронизации, затем обновите Frontend. При изменении адресов контейнеров перезапустите Nginx. Переустановка Agent и Helper не требуется.
+
+До первого успешного получения настроек новый Monitoring без сохранённого снимка не готов к работе. При откате сначала верните прежний Monitoring, затем Backend. Дополнительная таблица не мешает прежней версии.
 
 ### Переход на отдельный обработчик
 
