@@ -16,6 +16,7 @@ jobs:
           bash -n install.sh
           bash -n scripts/agent.sh
           sh -n scripts/init-db.sh
+          python scripts/test_snapshot.py
           python scripts/init-local.py
           docker compose config --quiet
           for override in compose.local.yml compose.loopback.yml; do
