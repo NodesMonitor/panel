@@ -28,6 +28,8 @@ services:
     secrets: [backend, admin, notifications]
     volumes: [./releases:/releases:ro, ./install:/install:ro]
     environment:
+      BACKEND_WORKERS: external
+      BACKEND_POOL_SIZE: ${BACKEND_POOL_SIZE:-12}
       AGENT_ENDPOINT: ${AGENT_HOST:-agent.nodemonitor.test}:${AGENT_PORT:-8443}
       TCP_PEER_FROM_NGINX: ${TCP_PEER_FROM_NGINX:-1}
       TCP_TARGETS: ${TCP_TARGETS:-}
@@ -38,6 +40,17 @@ services:
       interval: 5s
       timeout: 3s
       retries: 20
+  worker:
+    image: ${BACKEND_IMAGE:-ghcr.io/nodesmonitor/backend:0.1.0}
+    command: ["python", "-m", "app.workers.runtime"]
+    environment:
+      BACKEND_POOL_SIZE: 3
+    secrets: [backend, notifications]
+    depends_on:
+      backend: {condition: service_healthy}
+      redis: {condition: service_healthy}
+    restart: on-failure
+    stop_grace_period: 20s
   monitoring:
     image: ${MONITORING_IMAGE:-ghcr.io/nodesmonitor/monitoring:0.1.0}
     environment:

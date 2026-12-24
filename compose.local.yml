@@ -7,6 +7,9 @@ services:
   backend:
     image: nodemonitor-backend:dev
     build: ../backend
+  worker:
+    image: nodemonitor-backend:dev
+    pull_policy: never
   monitoring:
     image: nodemonitor-monitoring:dev
     build: ../monitoring

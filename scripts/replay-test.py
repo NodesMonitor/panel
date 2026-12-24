@@ -50,7 +50,7 @@ def main():
         wait_for(f"SELECT resolution FROM backend.incidents WHERE id='{incident}'", "recovered")
         wait_for(f"SELECT count(*) FROM monitoring.event_outbox WHERE node_id='{node}'", "0")
 
-        compose("stop", "backend")
+        compose("stop", "worker")
         try:
             mid = redis("XADD", stream, "*", "event_id", event, "incident_id", incident,
                         "node_id", node, "source", "tcp", "target", "fixture", "action", "open",
@@ -59,7 +59,7 @@ def main():
             if mid not in pending or event not in pending:
                 raise RuntimeError("Не удалось воспроизвести потерю подтверждения")
         finally:
-            compose("start", "backend")
+            compose("start", "worker")
 
         for _ in range(20):
             if redis("XRANGE", stream, mid, mid) == "":
@@ -69,7 +69,7 @@ def main():
             raise RuntimeError("Событие осталось неподтверждённым")
         wait_for(f"SELECT count(*) FROM backend.incidents WHERE node_id='{node}'", "1")
         wait_for(f"SELECT resolution FROM backend.incidents WHERE id='{incident}'", "recovered")
-        print("Повтор события после перезапуска Backend не открыл закрытый инцидент")
+        print("Повтор события после перезапуска обработчика не открыл закрытый инцидент")
     finally:
         db(f"DELETE FROM backend.nodes WHERE id='{node}'")
 
