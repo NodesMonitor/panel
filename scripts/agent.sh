@@ -15,6 +15,10 @@ curl -qfsS --connect-timeout 15 --max-time 300 --retry 2 @TLS@ "https://$endpoin
 echo "$digest  bundle.tar.gz" | sha256sum --check --status || { echo 'Неверная контрольная сумма комплекта.' >&2; exit 1; }
 mkdir bundle
 tar -xzf bundle.tar.gz -C bundle --no-same-owner
+case ${2:-} in
+  --rotate) exec bash bundle/install.sh "$endpoint" --rotate ;;
+  --remove) exec bash bundle/install.sh "$endpoint" --remove "${3:?}" ;;
+esac
 if [[ -t 0 ]]; then
   read -rsp 'Одноразовый токен: ' token
   echo
