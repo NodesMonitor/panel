@@ -1,5 +1,6 @@
 """Собирает два проверяемых архива, без файлов регистрации и закрытых ключей."""
 import argparse
+from application_key import application_key
 import base64
 import hashlib
 import io
@@ -13,10 +14,10 @@ import tempfile
 ROOT = Path(__file__).resolve().parents[1]
 OUT = ROOT / "install"
 FILES = ("agent", "helper", "Dockerfile", ".dockerignore", "docker-compose.yml",
-         "nodemonitor-helper.service", "nodemonitor-update.service", "install.sh", "SHA256SUMS")
+         "nodemonitor-helper.service", "nodemonitor-application.service", "nodemonitor-update.service", "install.sh", "SHA256SUMS")
 
 
-def archive(directory, arch, ca, public_key):
+def archive(directory, arch, ca, public_key, signing_key):
     target = OUT / f"agent-{arch}.tar.gz"
     files = {name: (directory / name).read_bytes() for name in FILES}
     checks = {name.strip(): digest for digest, name in
@@ -30,6 +31,7 @@ def archive(directory, arch, ca, public_key):
             raise ValueError(f"Неверная архитектура {name}")
     if b"--stdin" not in files["install.sh"]:
         raise ValueError("Нужен комплект с поддержкой --stdin")
+    files["application.pub"] = signing_key
     if ca:
         cert = ca.read_bytes()
         if b"PRIVATE KEY" in cert:
@@ -59,6 +61,7 @@ def main():
     parser.add_argument("--amd64", type=Path, required=True)
     parser.add_argument("--arm64", type=Path, required=True)
     parser.add_argument("--ca", type=Path, help="Сертификат локального самоподписанного HTTPS-хоста")
+    parser.add_argument("--secrets",type=Path,default=ROOT / "secrets")
     parser.add_argument("--public-key", type=Path)
     args = parser.parse_args()
     OUT.mkdir(exist_ok=True)
@@ -71,8 +74,9 @@ def main():
         der = subprocess.check_output([openssl, "pkey", "-pubin", "-outform", "DER"], input=pem)
         pin = base64.b64encode(hashlib.sha256(der).digest()).decode()
         tls = "--insecure --pinnedpubkey sha256//" + pin
+    signing_key = application_key(args.secrets)
     for arch in ("amd64", "arm64"):
-        digest = archive(getattr(args, arch), arch, args.ca, args.public_key)
+        digest = archive(getattr(args, arch), arch, args.ca, args.public_key, signing_key)
         template = template.replace("@" + arch.upper() + "@", digest)
     script = OUT / "agent.sh.new"
     script.write_bytes(template.replace("@TLS@", tls).encode())

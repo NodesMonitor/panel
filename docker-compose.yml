@@ -25,7 +25,7 @@ services:
       retries: 10
   backend:
     image: ${BACKEND_IMAGE:-ghcr.io/nodesmonitor/backend:0.1.0}
-    secrets: [backend, admin, notifications, control]
+    secrets: [backend, admin, notifications, control, applications]
     volumes: [./releases:/releases:ro, ./install:/install:ro]
     environment:
       BACKEND_WORKERS: external
@@ -112,4 +112,5 @@ secrets:
   admin: {file: ./secrets/admin}
   notifications: {file: ./secrets/notifications}
 
+  applications: {file: ./secrets/applications}
   control: {file: ./secrets/control}

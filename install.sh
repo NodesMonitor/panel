@@ -176,8 +176,8 @@ PY
     done
     for arch in amd64 arm64; do
       docker build --target bundle --build-arg BUILDPLATFORM="linux/$native" --build-arg TARGETARCH="$arch" \
-        -t "nodemonitor-bundle:$arch-0.4.2" "$work/agent"
-      container_id=$(docker create "nodemonitor-bundle:$arch-0.4.2" /agent)
+        -t "nodemonitor-bundle:$arch-0.5.0" "$work/agent"
+      container_id=$(docker create "nodemonitor-bundle:$arch-0.5.0" /agent)
       mkdir "$work/$arch"
       docker cp "$container_id:/." "$work/$arch"
       docker rm "$container_id" >/dev/null
@@ -192,7 +192,7 @@ PY
       args+=(--public-key "$work/release.pub")
     fi
     if [[ $mode == local ]]; then args+=(--ca "$root/secrets/tls.crt"); fi
-    python3 scripts/prepare-agent.py "${args[@]}"
+    python3 scripts/prepare-agent.py --secrets "$root/secrets" "${args[@]}"
     python3 scripts/update.py "$root" "$version"
     return
   fi

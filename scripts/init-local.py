@@ -2,6 +2,7 @@
 import os
 from pathlib import Path
 import secrets
+from application_key import application_key
 import shutil
 import subprocess
 
@@ -15,6 +16,7 @@ if not Path("releases").exists():
     Path("releases").mkdir()
     if os.name == "posix":
         Path("releases").chmod(0o755)
+application_key(root)
 for name in ("postgres", "backend", "monitoring", "admin", "notifications", "control"):
     path = root / name
     if not path.exists():

@@ -66,7 +66,7 @@ for arch in amd64 arm64; do
   GOARCH=$arch go build -trimpath -o "$dest/" ./cmd/agent ./cmd/helper
   cp -R deploy/. "$dest/"
   (cd "$dest" && sha256sum agent helper Dockerfile docker-compose.yml \
-    nodemonitor-helper.service nodemonitor-update.service > SHA256SUMS)
+    nodemonitor-helper.service nodemonitor-update.service nodemonitor-application.service > SHA256SUMS)
   step=$((step+1))
 done
 GO
