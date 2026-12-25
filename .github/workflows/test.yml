@@ -16,6 +16,7 @@ jobs:
           bash -n install.sh
           bash -n scripts/build-small.sh
           bash scripts/test_build_small.sh
+          bash scripts/test_install_profile.sh
           bash -n scripts/agent.sh
           sh -n scripts/init-db.sh
           python scripts/test_snapshot.py

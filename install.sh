@@ -5,11 +5,25 @@ umask 077
 root=/opt/nodemonitor-panel
 mode=public
 upgrade=0
+low_memory=0
 public_key=
 work=
 container_id=
 
 fail() { echo "$*" >&2; exit 1; }
+select_profile() {
+  local total available
+  read -r total available < <(awk '
+    /^MemTotal:/ {total=$2}
+    /^MemAvailable:/ {available=$2}
+    END {printf "%.0f %.0f\n", total, available}
+  ' "${1:-/proc/meminfo}")
+  if ((low_memory || total <= 2*1024*1024 || available < 1024*1024)); then
+    low_memory=1
+    export COMPOSE_PARALLEL_LIMIT=1
+    echo "Экономный режим. ОЗУ: $((total/1024)) МиБ, доступно $((available/1024)) МиБ."
+  fi
+}
 cleanup() {
   if [[ -n $container_id ]]; then docker rm "$container_id" >/dev/null || true; fi
   if [[ $work == /opt/.nodemonitor-panel.* ]]; then rm -rf -- "$work"; fi
@@ -92,6 +106,7 @@ main() {
     case $1 in
       --update) upgrade=1 ;;
       --local) mode=local ;;
+      --low-memory) low_memory=1 ;;
       --public-key) shift; public_key=$(realpath "${1:?Укажите release.pub}") ;;
       *) fail "Неизвестный параметр $1" ;;
     esac
@@ -99,6 +114,7 @@ main() {
   done
   exec 9>/run/nodemonitor-panel-install.lock
   flock -n 9 || fail 'Установка уже выполняется.'
+  select_profile
   if ((upgrade)); then
     python3 -c 'import sys; sys.exit(sys.version_info < (3,10))' || fail 'Для обновления нужен Python 3.10+.'
     [[ -f $root/.installed && ! -L $root ]] || fail 'Штатная установка не найдена.'
@@ -144,26 +160,30 @@ PY
   mkdir -p /opt
   work=$(mktemp -d /opt/.nodemonitor-panel.XXXXXXXX)
   trap cleanup EXIT
-  fetch panel a9cafc5eee3abbfc6c4f22ea2df417e3be222daf 70ed84f3dc82b78f13cc773ce2d93d797fecb42878d6a8580779b572c7ce3e55
+  fetch panel f49fb9e6aed786c883086752f76e3dfc2e0b6b71 6893b2b0afdd5a829a935eb38ccf6c4c14beaa32ec3dbc8d75c72dc1994ede34
   fetch frontend ed7a984a3232e794b8f01c6a6b5d8da2d5767dc7 d2cac29430c0fb132992fcdb067f62f6bdadbf384f1433bfab12c16ede1c01cf
   fetch backend 8c4f6cfe6dc184cef654004f63018e67bb873ab2 5714a16c8edc21c2fc97b31252fec707ee4a3881ad788541e2a901c8b48e2332
   fetch monitoring 84a5c8dbfea1046ce32d4abe3c913a3d4ce026b6 84eb530b373ca833a994e4de207c95ee6d5851bcd9c65e28b9431752bf942759
   fetch agent 1ebbd8ef0f8da2b7c7d43b6e1860a7cdbd541f5b 9367d5c2b92fdf63d3a539f7a8dc36bff5ed0652673220d4fa080ac5a8b75445
   cd "$work/panel"
-  local name arch version=panel-a9cafc5
+  local name arch version=panel-f49fb9e
   if ((upgrade)); then version+="-$(basename "$work" | sha256sum | cut -c1-10)"; fi
-  for name in frontend backend monitoring; do
-    docker build -t "nodemonitor-$name:$version" "$work/$name"
-  done
-  for arch in amd64 arm64; do
-    docker build --target bundle --build-arg BUILDPLATFORM="linux/$native" --build-arg TARGETARCH="$arch" \
-      -t "nodemonitor-bundle:$arch-0.4.2" "$work/agent"
-    container_id=$(docker create "nodemonitor-bundle:$arch-0.4.2" /agent)
-    mkdir "$work/$arch"
-    docker cp "$container_id:/." "$work/$arch"
-    docker rm "$container_id" >/dev/null
-    container_id=
-  done
+  if ((low_memory)); then
+    bash scripts/build-small.sh "$work" "$version"
+  else
+    for name in frontend backend monitoring; do
+      docker build -t "nodemonitor-$name:$version" "$work/$name"
+    done
+    for arch in amd64 arm64; do
+      docker build --target bundle --build-arg BUILDPLATFORM="linux/$native" --build-arg TARGETARCH="$arch" \
+        -t "nodemonitor-bundle:$arch-0.4.2" "$work/agent"
+      container_id=$(docker create "nodemonitor-bundle:$arch-0.4.2" /agent)
+      mkdir "$work/$arch"
+      docker cp "$container_id:/." "$work/$arch"
+      docker rm "$container_id" >/dev/null
+      container_id=
+    done
+  fi
   local args=(--amd64 "$work/amd64" --arm64 "$work/arm64")
   if ((upgrade)); then
     tar -tzf "$root/install/agent-amd64.tar.gz" >"$work/current-files"
@@ -186,7 +206,9 @@ PY
     printf 'BIND=127.0.0.1\nHTTPS_PORT=8443\nAGENT_PORT=8443\nPANEL_HOST=localhost\nAGENT_HOST=agent.nodemonitor.test\n' >.env
     args+=(--ca secrets/tls.crt)
   fi
-  printf 'FRONTEND_IMAGE=nodemonitor-frontend:panel-a9cafc5\nBACKEND_IMAGE=nodemonitor-backend:panel-a9cafc5\nMONITORING_IMAGE=nodemonitor-monitoring:panel-a9cafc5\n' >>.env
+  for name in frontend backend monitoring; do
+    printf '%s_IMAGE=nodemonitor-%s:%s\n' "${name^^}" "$name" "$version" >>.env
+  done
   python3 scripts/init-local.py
   python3 scripts/prepare-agent.py "${args[@]}"
   docker compose config --quiet
