@@ -37,6 +37,10 @@ fetch() {
   mkdir "$work/$repo"
   (umask 022; tar --no-same-owner --strip-components=1 -xzf "$work/$repo.tar.gz" -C "$work/$repo")
 }
+enable_docker() {
+  systemctl enable --now docker.service
+  docker compose version
+}
 dependencies() {
   local packages=(ca-certificates curl openssl python3)
   if [[ $mode == public ]]; then packages+=(certbot); fi
@@ -54,8 +58,7 @@ dependencies() {
     fi
   fi
   DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends "${packages[@]}"
-  systemctl start docker
-  docker compose version
+  enable_docker
 }
 deploy() {
   cd "$root"
@@ -120,8 +123,10 @@ main() {
     [[ -f $root/.installed && ! -L $root ]] || fail 'Штатная установка не найдена.'
     [[ -z $public_key ]] || fail 'При обновлении сохраняется действующий ключ.'
     if grep -qx PANEL_HOST=localhost "$root/.env"; then mode=local; fi
+    enable_docker
   elif [[ -f $root/.installed && ! -L $root ]]; then
     echo 'Используется установленная панель. Настройки и данные сохранены.'
+    enable_docker
     deploy
     return
   fi

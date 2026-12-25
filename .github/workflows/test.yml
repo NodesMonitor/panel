@@ -22,7 +22,8 @@ jobs:
           python scripts/test_snapshot.py
           python scripts/test_release_packages.py
           python scripts/init-local.py
-          docker compose config --quiet
+          docker compose config --format json |
+            jq -e '(.services | length > 0) and all(.services[]; .restart == "unless-stopped")'
           for override in compose.local.yml compose.loopback.yml; do
             docker compose -f docker-compose.yml -f "$override" config --format json |
               python scripts/check-loopback.py
