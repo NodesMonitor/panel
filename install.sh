@@ -160,13 +160,13 @@ PY
   mkdir -p /opt
   work=$(mktemp -d /opt/.nodemonitor-panel.XXXXXXXX)
   trap cleanup EXIT
-  fetch panel 23a4f29bb833a2a08173e7881b7664624146d17a 68aaa74940a130d6688e7cf55c943a90e8e9ea31caade620ca7eb701bbf3202c
-  fetch frontend 782edc687330139bdadb04af32d2d16aaa879a02 ad8f9441472cde7aa4dceca11079c39b4a79064b71b2dde2c30a6e31d74aafcd
-  fetch backend 9b492ca91eee9e299e78279aa85fc18730aead96 b751ec9bb6c22286c0c3775eb44fe843ae1ff3d07f93bb0ac0ebbe5b64849098
+  fetch panel d7d133328cddfc0f75e004bb371a68c0978e722f 2ec970f2ea53573c7488e9c8b92ed7091d3826234c46353f64d46725cffdd939
+  fetch frontend 9a5ab28c9dd33deb971afbce93bac28b22b3cbb9 2fc4038048c5377c4d70f21aca6b1d8650584839fc8b351e0d3bb90054ee03ee
+  fetch backend cc1461c4bee00ce9a76a17a1327ce78214895a34 59fd9b1f5e1a79fb1357caa08216bc790e611b801ff1f1c63fcd1ed4edae599c
   fetch monitoring a7a144594f4f77c1536ab9752243357b4a5c60d4 68a805894a2338d0b2c1bb36ee218c9e75131418e0b9c81f9850e4655eb544e5
-  fetch agent 3ffe1ecc620dc93350416189a8f373ed6bbb141a 73b4a1721111ad7884cd0308c92b886cd0bf21705481a023966f01347b591131
+  fetch agent fe54020a10db9f180df65765d7c0f5df1f8728db 47bd05917bbdbdd7a273684bf8aa5ebe477a54259fdd1171957852e0c4467fc0
   cd "$work/panel"
-  local name arch version=panel-23a4f29
+  local name arch version=panel-d7d1333
   if ((upgrade)); then version+="-$(basename "$work" | sha256sum | cut -c1-10)"; fi
   if ((low_memory)); then
     bash scripts/build-small.sh "$work" "$version"
@@ -176,8 +176,8 @@ PY
     done
     for arch in amd64 arm64; do
       docker build --target bundle --build-arg BUILDPLATFORM="linux/$native" --build-arg TARGETARCH="$arch" \
-        -t "nodemonitor-bundle:$arch-0.5.1" "$work/agent"
-      container_id=$(docker create "nodemonitor-bundle:$arch-0.5.1" /agent)
+        -t "nodemonitor-bundle:$arch-0.5.2" "$work/agent"
+      container_id=$(docker create "nodemonitor-bundle:$arch-0.5.2" /agent)
       mkdir "$work/$arch"
       docker cp "$container_id:/." "$work/$arch"
       docker rm "$container_id" >/dev/null
