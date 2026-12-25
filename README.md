@@ -103,10 +103,10 @@ curl --cacert secrets/tls.crt https://localhost:8443/ready
 
 | Компонент | Проверенная версия |
 | --- | --- |
-| Agent и Helper | 0.5.0, Debian 12 AMD64. Для приложений требуется комплект 0.5.0 с ключом панели |
+| Agent и Helper | 0.5.1, Debian 12 AMD64. Для обновлений нужен release.pub |
 | Контракт агента | monitoring a7a1445, v1 с ExchangeApplication |
 | Внутренний контракт Backend и Monitoring | monitoring a7a1445, v1 с ExchangeUpdate, ExchangeApplication и Configuration.Read |
-| Backend | 001_accounts, 002_nodes, 003_fleet, 004_agent_check, 005_observation, 006_incidents, 007_rules, 008_notifications, 009_updates, 010_tcp, 011_sessions, 012_rotation, 013_applications |
+| Backend | 001_accounts, 002_nodes, 003_fleet, 004_agent_check, 005_observation, 006_incidents, 007_rules, 008_notifications, 009_updates, 010_tcp, 011_sessions, 012_rotation, 013_applications, 014_update_bundle |
 | Monitoring | 001_metrics, 002_resources, 003_history, 004_buffer_history, 005_availability, 006_thresholds, 007_tcp, 008_configuration |
 
 ### Переход на управление сеансами и ключами
@@ -178,7 +178,18 @@ Monitoring устанавливает TCP-соединение и сразу з�
 
 [Подготовка рабочего места и первая сквозная проверка](docs/development.md)
 
-## Ручные обновления нод
+## Обновление агентов из панели
+
+Штатная установка и обновление панели собирают и подписывают пакеты Agent и Helper для AMD64 и ARM64. Установщик использует OpenSSL 3 с поддержкой Ed25519. Закрытый ключ secrets/release-signing.pem хранится на хосте панели с правами 0600. Сохраняйте его вместе с резервной копией. Для нод в архивы добавляется только открытый release.pub. Ключ подписания приложений используется отдельно.
+
+1. Обновите панель. При ручном выпуске сначала обновите Backend и worker с миграцией 014, подготовьте комплекты обеих архитектур через scripts/prepare-agent.py и обновите Frontend. Изменения Monitoring не требуются.
+2. Откройте «Агенты». На старом сервере без release.pub выполните команду «Включить обновления» один раз через консоль хостинга или SSH. Дождитесь сигнала агента. Новые установки уже включают ключ.
+3. При выходе новой версии нажмите «Обновить до …». Установка начнётся сразу. Панель дождётся подтверждения версии Helper перед запуском Agent. При сбое откатывается текущий компонент. Дождитесь результата в журнале.
+4. Для нескольких нод доступен выбор до 100 серверов. Задания запускаются независимо. Сначала проверьте обновление на одной тестовой ноде.
+
+Если при установке вы передали свой --public-key, сохраняется прежняя схема внешней подписи. Для общей кнопки добавьте в releases оба подписанных пакета одной версии и архитектуры. Неполные наборы доступны для ручного обновления отдельного компонента.
+
+### Обновление с внешним ключом
 
 Сохраните копию БД. Подготовьте каталог releases рядом с docker-compose.yml (для локального запуска это делает scripts/init-local.py). Сначала обновите Backend с автоматической миграцией 009_updates, затем Monitoring, Nginx и Frontend. Убедитесь, что Backend и Nginx видят каталог только для чтения. Проверьте `docker compose exec nginx nginx -t`. Отдельной миграции Monitoring нет.
 
