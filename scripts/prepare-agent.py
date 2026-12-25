@@ -1,6 +1,7 @@
 """Собирает два проверяемых архива, без файлов регистрации и закрытых ключей."""
 import argparse
 from application_key import application_key
+from release_packages import keys, publish
 import base64
 import hashlib
 import io
@@ -17,7 +18,7 @@ FILES = ("agent", "helper", "Dockerfile", ".dockerignore", "docker-compose.yml",
          "nodemonitor-helper.service", "nodemonitor-application.service", "nodemonitor-update.service", "install.sh", "SHA256SUMS")
 
 
-def archive(directory, arch, ca, public_key, signing_key):
+def archive(directory, arch, ca, public_key, signing_key, private):
     target = OUT / f"agent-{arch}.tar.gz"
     files = {name: (directory / name).read_bytes() for name in FILES}
     checks = {name.strip(): digest for digest, name in
@@ -42,6 +43,7 @@ def archive(directory, arch, ca, public_key, signing_key):
         if public_key.name != "release.pub" or len(key) != 32:
             raise ValueError("Нужен открытый ключ release.pub")
         files["release.pub"] = key
+    publish(files, arch, private, ROOT / "releases")
     with tempfile.TemporaryDirectory(dir=OUT) as tmp:
         package = Path(tmp) / target.name
         with tarfile.open(package, "w:gz", compresslevel=3) as tar:
@@ -75,8 +77,11 @@ def main():
         pin = base64.b64encode(hashlib.sha256(der).digest()).decode()
         tls = "--insecure --pinnedpubkey sha256//" + pin
     signing_key = application_key(args.secrets)
+    public, private = keys(args.secrets, args.public_key)
+    if private is None:
+        print("Используется внешний ключ. Подпишите пакеты обновления отдельно.")
     for arch in ("amd64", "arm64"):
-        digest = archive(getattr(args, arch), arch, args.ca, args.public_key, signing_key)
+        digest = archive(getattr(args, arch), arch, args.ca, public, signing_key, private)
         template = template.replace("@" + arch.upper() + "@", digest)
     script = OUT / "agent.sh.new"
     script.write_bytes(template.replace("@TLS@", tls).encode())

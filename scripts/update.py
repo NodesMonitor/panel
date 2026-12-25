@@ -2,11 +2,22 @@
 import os
 from pathlib import Path
 import re
+import shutil
 import sys
 import uuid
 
 from snapshot import (PARTS, ROOT, config, copy_runtime, docker, lock, populate, require,
                       snapshot, startup, storage, verify)
+
+
+def merge_releases(source, target):
+    target.mkdir(mode=0o755, exist_ok=True)
+    target.chmod(0o755)
+    for package in source.glob("*.nmu"):
+        require(package.is_file() and not package.is_symlink(), "Ожидается обычный файл пакета")
+        dest = target / package.name
+        require(not dest.is_symlink(), "Ссылка вместо файла обновления")
+        shutil.copy2(package, dest)
 
 
 def prepare(home, stage, version, suffix):
@@ -15,6 +26,9 @@ def prepare(home, stage, version, suffix):
     local = ("secrets", "releases", ".env", ".installed", "docker-compose.override.yml")
     copy_runtime(ROOT, stage, (part for part in PARTS if part not in local))
     copy_runtime(home, stage, ("secrets", "releases", ".env", ".installed"))
+    # Merge newly signed releases into the staged copy only. Rollback keeps
+    # the previous installation and all its manually provided packages.
+    merge_releases(ROOT / "releases", stage / "releases")
     env = stage / ".env"
     value = env.read_text()
     for service in ("backend", "frontend", "monitoring"):
