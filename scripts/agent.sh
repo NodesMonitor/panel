@@ -17,6 +17,7 @@ mkdir bundle
 tar -xzf bundle.tar.gz -C bundle --no-same-owner
 case ${2:-} in
   --rotate) exec bash bundle/install.sh "$endpoint" --rotate ;;
+  --enable-updates) exec bash bundle/install.sh "$endpoint" --enable-updates "${3:?}" ;;
   --upgrade-apps) exec bash bundle/install.sh "$endpoint" --upgrade-apps "${3:?}" ;;
   --remove) exec bash bundle/install.sh "$endpoint" --remove "${3:?}" ;;
 esac

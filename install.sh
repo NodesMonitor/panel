@@ -176,8 +176,8 @@ PY
     done
     for arch in amd64 arm64; do
       docker build --target bundle --build-arg BUILDPLATFORM="linux/$native" --build-arg TARGETARCH="$arch" \
-        -t "nodemonitor-bundle:$arch-0.5.0" "$work/agent"
-      container_id=$(docker create "nodemonitor-bundle:$arch-0.5.0" /agent)
+        -t "nodemonitor-bundle:$arch-0.5.1" "$work/agent"
+      container_id=$(docker create "nodemonitor-bundle:$arch-0.5.1" /agent)
       mkdir "$work/$arch"
       docker cp "$container_id:/." "$work/$arch"
       docker rm "$container_id" >/dev/null
