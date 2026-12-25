@@ -16,6 +16,21 @@ curl -fsSL https://raw.githubusercontent.com/NodesMonitor/panel/main/install.sh 
 
 В /opt остаются каталоги nodemonitor-panel.backup-* и nodemonitor-panel.previous-*, при неудаче также возможен .next-*. Они содержат секреты. Сохраните копию отдельно и проверьте вход, историю и связь с агентами перед уборкой. Запишите имена старых томов через docker compose config в предыдущем каталоге. Восстановление снимка вернёт состояние на момент остановки. Не запускайте обе версии одновременно.
 
+### Автозапуск после перезагрузки VPS
+
+При установке и обновлении скрипт включает автозапуск Docker через systemd. У всех семи сервисов панели задано `restart: unless-stopped`. Когда VPS загрузится и Docker запустится, он поднимет ранее работавшие контейнеры. Пока PostgreSQL и Redis загружаются, возможны повторные запуски сервисов. На старых установках примените обновление с `--update`, чтобы получить новый файл Compose.
+
+Для проверки на VPS выполните от root
+
+~~~bash
+cd /opt/nodemonitor-panel
+systemctl is-enabled docker.service
+docker compose ps -a
+docker inspect --format '{{.Name}} {{.HostConfig.RestartPolicy.Name}}' $(docker compose ps -aq)
+~~~
+
+Ожидается `enabled` для Docker и `unless-stopped` у каждого контейнера. После ручной остановки через `docker compose stop` или удаления через `docker compose down` запустите панель из этого каталога командой `docker compose up -d --wait --wait-timeout 240`. Статус `unhealthy` сам по себе не приводит к перезапуску работающего процесса. Если сервис остаётся в этом состоянии, проверьте `docker compose logs --tail 100`.
+
 ## Установка на VPS
 
 На Debian 13 или Ubuntu с systemd подготовьте два разных DNS-имени для панели и агентов. Оба должны указывать на этот сервер. Нужны доступные извне TCP-порты 80 для проверки доменов и продления сертификата, 443 для HTTPS и gRPC. Установщик не редактирует файрвол. На сервере должны быть Bash, curl, корневые сертификаты и права root или sudo. Используйте доверенный исходный код, скрипт запускается от root.
