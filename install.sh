@@ -165,13 +165,13 @@ PY
   mkdir -p /opt
   work=$(mktemp -d /opt/.nodemonitor-panel.XXXXXXXX)
   trap cleanup EXIT
-  fetch panel d7d133328cddfc0f75e004bb371a68c0978e722f 2ec970f2ea53573c7488e9c8b92ed7091d3826234c46353f64d46725cffdd939
+  fetch panel f06ee9c4702ac756bf303dc404864111b26a366f e062730b1f182e08fdb20e3ee343dae9ccd5b0c19e8ba739bef902326c92a672
   fetch frontend 9a5ab28c9dd33deb971afbce93bac28b22b3cbb9 2fc4038048c5377c4d70f21aca6b1d8650584839fc8b351e0d3bb90054ee03ee
   fetch backend cc1461c4bee00ce9a76a17a1327ce78214895a34 59fd9b1f5e1a79fb1357caa08216bc790e611b801ff1f1c63fcd1ed4edae599c
   fetch monitoring a7a144594f4f77c1536ab9752243357b4a5c60d4 68a805894a2338d0b2c1bb36ee218c9e75131418e0b9c81f9850e4655eb544e5
   fetch agent fe54020a10db9f180df65765d7c0f5df1f8728db 47bd05917bbdbdd7a273684bf8aa5ebe477a54259fdd1171957852e0c4467fc0
   cd "$work/panel"
-  local name arch version=panel-d7d1333
+  local name arch version=panel-f06ee9c
   if ((upgrade)); then version+="-$(basename "$work" | sha256sum | cut -c1-10)"; fi
   if ((low_memory)); then
     bash scripts/build-small.sh "$work" "$version"
