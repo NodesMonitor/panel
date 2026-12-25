@@ -160,13 +160,13 @@ PY
   mkdir -p /opt
   work=$(mktemp -d /opt/.nodemonitor-panel.XXXXXXXX)
   trap cleanup EXIT
-  fetch panel 8e68f42e4b7244afab734de937753a051be57764 4ed8c48bb6fe0519198cf218245ff9fdf8f097e6062fc67649da17212bc4cb2e
-  fetch frontend 2d412d1b778452abc82dd7ded7037bcb564b9270 a18e96786e07a3906a24135ea3d27dfd356f804aa8c959df88e2d57c50d9bc8e
-  fetch backend 90c6cf2508e1a97c46d4624b616f4fe7d410b962 6ef55370e6a5af27c3603812b7d29acf198cf15fe468e77e96fa64322f7df46a
+  fetch panel 23a4f29bb833a2a08173e7881b7664624146d17a 68aaa74940a130d6688e7cf55c943a90e8e9ea31caade620ca7eb701bbf3202c
+  fetch frontend 782edc687330139bdadb04af32d2d16aaa879a02 ad8f9441472cde7aa4dceca11079c39b4a79064b71b2dde2c30a6e31d74aafcd
+  fetch backend 9b492ca91eee9e299e78279aa85fc18730aead96 b751ec9bb6c22286c0c3775eb44fe843ae1ff3d07f93bb0ac0ebbe5b64849098
   fetch monitoring a7a144594f4f77c1536ab9752243357b4a5c60d4 68a805894a2338d0b2c1bb36ee218c9e75131418e0b9c81f9850e4655eb544e5
-  fetch agent 0c93dc6ff121d63b95c58886d95e649605291e2b ef6efab8c87fe5799a2912e2634f0e88a83fc02794fe06645f34cad3189a8dc0
+  fetch agent 3ffe1ecc620dc93350416189a8f373ed6bbb141a 73b4a1721111ad7884cd0308c92b886cd0bf21705481a023966f01347b591131
   cd "$work/panel"
-  local name arch version=panel-8e68f42
+  local name arch version=panel-23a4f29
   if ((upgrade)); then version+="-$(basename "$work" | sha256sum | cut -c1-10)"; fi
   if ((low_memory)); then
     bash scripts/build-small.sh "$work" "$version"
