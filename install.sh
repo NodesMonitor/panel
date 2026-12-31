@@ -177,7 +177,7 @@ PY
   mkdir -p /opt
   work=$(mktemp -d /opt/.nodemonitor-panel.XXXXXXXX)
   trap cleanup EXIT
-  fetch panel cfcc04933857c5cd8db11c5d3a039a43c0e4d34a b18f9aebec302705ffd17d74162465ff42873624b2679e0f8aa7962d3c4b2f2e
+  fetch panel 661d215b6d10be758d56ff52ee18d8027ea67067 765aba50eece23bce8994c641dcc214f24b1952fa4419975e8bed7d97d827a4f
   if ((upgrade)); then
     if ((cleanup_only)); then
       python3 -B "$work/panel/scripts/retention.py" "$root" cleanup
@@ -186,12 +186,12 @@ PY
     fi
     python3 -B "$work/panel/scripts/retention.py" "$root" "$low_memory"
   fi
-  fetch frontend d056a544f2734da8a21601a3fcd9ea26ef10fbdc 3e69535136cd7e94ced7d624f3831070874335ad04c1734450597df34d1a49af
-  fetch backend f09064c65faeb63b045658b2b13cdb24cba094ef aa0da27e7467450f4fe8e389ef2f23a2cc8a23c12b573edcc08cf523ba026505
+  fetch frontend b19744d583f14041167b7e131a4f0413e423dbd9 fd768b08231057a442af1d4e6d163219b703422cffcfcc91e826678ceae5794c
+  fetch backend 1b58c88b35c69b1fe686413ad37523d07839e50a 6c27ccd7d98cc038e8ffad0608eb89ef26fe320bf924c82a927d3e3c8d7584fd
   fetch monitoring a7a144594f4f77c1536ab9752243357b4a5c60d4 68a805894a2338d0b2c1bb36ee218c9e75131418e0b9c81f9850e4655eb544e5
   fetch agent f66a8a8ddbc39054e55e0a0203ce47e15746c4b1 ec85c854468d8bc56822776f95ee4f5db5bbc1f462551a79975b327a7b2edbf2
   cd "$work/panel"
-  local name arch version=panel-cfcc049
+  local name arch version=panel-661d215
   if ((upgrade)); then version+="-$(basename "$work" | sha256sum | cut -c1-10)"; fi
   if ((low_memory)); then
     bash scripts/build-small.sh "$work" "$version"
