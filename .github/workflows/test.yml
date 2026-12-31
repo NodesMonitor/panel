@@ -20,6 +20,7 @@ jobs:
           bash -n scripts/agent.sh
           sh -n scripts/init-db.sh
           python scripts/test_snapshot.py
+          python scripts/test_retention.py
           python scripts/test_release_packages.py
           python scripts/init-local.py
           docker compose config --format json |

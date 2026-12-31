@@ -5,6 +5,7 @@ import re
 import shutil
 import sys
 import uuid
+from retention import preflight, rotate
 
 from snapshot import (PARTS, ROOT, config, copy_runtime, docker, lock, populate, require,
                       snapshot, startup, storage, verify)
@@ -59,6 +60,7 @@ def update(home, version):
     stage = home.with_name(home.name + ".next-" + suffix)
     old = home.with_name(home.name + ".previous-" + suffix)
     dest = home.with_name(home.name + ".backup-" + suffix)
+    preflight(home)
     prepare(home, stage, version, suffix)
     print(f"Копия {dest}\nПредыдущая установка {old}", flush=True)
     with snapshot(dest, home, switching=True):
@@ -80,6 +82,10 @@ def update(home, version):
                 old.rename(home)
             raise
     print("Панель обновлена")
+    try:
+        rotate(home)
+    except Exception as exc:
+        print(f"Панель работает, но очистка не завершена: {exc}", file=sys.stderr)
 
 
 if __name__ == "__main__":

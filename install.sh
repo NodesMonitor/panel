@@ -5,6 +5,7 @@ umask 077
 root=/opt/nodemonitor-panel
 mode=public
 upgrade=0
+cleanup_only=0
 low_memory=0
 public_key=
 work=
@@ -108,6 +109,7 @@ main() {
   while (($#)); do
     case $1 in
       --update) upgrade=1 ;;
+      --cleanup) upgrade=1; cleanup_only=1 ;;
       --local) mode=local ;;
       --low-memory) low_memory=1 ;;
       --public-key) shift; public_key=$(realpath "${1:?Укажите release.pub}") ;;
@@ -166,6 +168,14 @@ PY
   work=$(mktemp -d /opt/.nodemonitor-panel.XXXXXXXX)
   trap cleanup EXIT
   fetch panel cfcc04933857c5cd8db11c5d3a039a43c0e4d34a b18f9aebec302705ffd17d74162465ff42873624b2679e0f8aa7962d3c4b2f2e
+  if ((upgrade)); then
+    if ((cleanup_only)); then
+      python3 -B "$work/panel/scripts/retention.py" "$root" cleanup
+      df -h "$root"
+      return
+    fi
+    python3 -B "$work/panel/scripts/retention.py" "$root" "$low_memory"
+  fi
   fetch frontend d056a544f2734da8a21601a3fcd9ea26ef10fbdc 3e69535136cd7e94ced7d624f3831070874335ad04c1734450597df34d1a49af
   fetch backend f09064c65faeb63b045658b2b13cdb24cba094ef aa0da27e7467450f4fe8e389ef2f23a2cc8a23c12b573edcc08cf523ba026505
   fetch monitoring a7a144594f4f77c1536ab9752243357b4a5c60d4 68a805894a2338d0b2c1bb36ee218c9e75131418e0b9c81f9850e4655eb544e5

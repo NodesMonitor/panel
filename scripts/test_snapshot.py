@@ -50,7 +50,7 @@ class SnapshotTest(unittest.TestCase):
                 self.assertEqual((path / ".installed").read_text(), "new")
                 raise RuntimeError("not ready")
 
-            with patch.object(update, "prepare", build), patch.object(update, "snapshot", snapshot_context), \
+            with patch.object(update, "preflight"), patch.object(update, "prepare", build), patch.object(update, "snapshot", snapshot_context), \
                     patch.object(update, "verify"), patch.object(update, "populate"), \
                     patch.object(update, "docker"), patch.object(update, "startup", fail):
                 with self.assertRaisesRegex(RuntimeError, "not ready"):
