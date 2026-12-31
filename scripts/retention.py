@@ -133,6 +133,16 @@ def remove_resources(volumes, images, protected_volumes, protected_images):
             docker("image", "rm", tag)
 
 
+def removable(folder):
+    require(not folder.is_symlink() and not os.path.ismount(folder), "Нестандартный каталог")
+    # ismount() alone misses bind mounts on the same filesystem.
+    mounts = Path("/proc/self/mountinfo")
+    if mounts.is_file():
+        for line in mounts.read_text().splitlines():
+            path = Path(re.sub(r"\\([0-7]{3})", lambda m: chr(int(m[1], 8)), line.split()[4]))
+            require(not path.is_relative_to(folder), "Вложенное подключение диска")
+
+
 def rotate(home):
     rows = inventory(home)
     if len(rows) <= KEEP:
@@ -145,6 +155,9 @@ def rotate(home):
         folder = archive(home, row["id"])
         protected_images.update(verify(folder)["images"])
         protected_volumes.update(old_volumes(folder / "panel").values())
+        old = previous(home, row["id"])
+        if old.exists():
+            protected_volumes.update(old_volumes(old).values())
     volumes, images, remove = {}, {}, []
     for row in rows[KEEP:]:
         folder, old = archive(home, row["id"]), previous(home, row["id"])
@@ -157,17 +170,17 @@ def rotate(home):
             remove.append(old)
         remove.append(folder)
     for folder in remove:
-        require(not folder.is_symlink() and not os.path.ismount(folder), "Нестандартный каталог")
-        require(not any(p.is_dir() and not p.is_symlink() and os.path.ismount(p)
-                        for p in folder.rglob("*")), "Вложенное подключение диска")
+        removable(folder)
     # Keep incomplete upgrade attempts and any unpaired rollback directories intact.
     leftovers = [p for pattern in (".previous-*", ".next-*")
                  for p in home.parent.glob(home.name + pattern) if p not in remove
                  and p not in [previous(home, r["id"]) for r in rows[:KEEP]]]
-    if not leftovers:
-        remove_resources(volumes, images, protected_volumes, protected_images)
-    else:
-        print("Найдены отдельные каталоги версий. Ресурсы Docker сохранены.")
+    for folder in leftovers:
+        require(same_install(home, folder), "Проверьте незавершённое обновление")
+        protected_volumes.update(old_volumes(folder).values())
+        protected_images.update(line.partition("=")[2] for line in (folder / ".env").read_text().splitlines()
+                                if "_IMAGE=" in line)
+    remove_resources(volumes, images, protected_volumes, protected_images)
     for folder in remove:
         print(f"Удаление {folder.name}", flush=True)
         shutil.rmtree(folder)

@@ -67,6 +67,29 @@ class Retention(unittest.TestCase):
 
     @patch("retention.ready")
     @patch("retention.remove_resources")
+    def test_failed_upgrade_keeps_its_resources(self, remove, ready):
+        ready.return_value = self.live
+        self.copies()
+        folder = self.home.with_name(self.home.name + ".next-999999999999")
+        self.install(folder, "000000000001")
+        (folder / ".env").write_text("BACKEND_IMAGE=" + self.image)
+        r.rotate(self.home)
+        self.assertTrue(folder.is_dir())
+        self.assertIn("nodemonitor_pg_000000000001", remove.call_args.args[2])
+        self.assertIn(self.image, remove.call_args.args[3])
+
+    @patch("retention.ready")
+    @patch("retention.remove_resources")
+    def test_foreign_installation_blocks_rotation(self, remove, ready):
+        self.copies()
+        (r.previous(self.home, "000000000000") / "secrets/control").write_bytes(b"another")
+        with self.assertRaises(RuntimeError):
+            r.rotate(self.home)
+        remove.assert_not_called()
+        self.assertEqual(len(r.inventory(self.home)), 4)
+
+    @patch("retention.ready")
+    @patch("retention.remove_resources")
     def test_corruption_stops_delete(self, remove, ready):
         ready.return_value = self.live
         (self.copies() / "cache.tar.gz").write_bytes(b"bad")
