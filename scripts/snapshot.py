@@ -1,4 +1,5 @@
 """Offline snapshot of a standalone NodeMonitor installation."""
+import gzip
 import hashlib
 import json
 import os
@@ -77,7 +78,16 @@ def copy_runtime(source, dest, parts=PARTS):
             shutil.copy2(item, dest / name)
 
 
-def volume_io(backup, data, restore=False):
+def compressed(path, *args, home=ROOT):
+    """Stream without a second, uncompressed copy or a shell pipeline."""
+    with path.open("xb") as raw, gzip.GzipFile(fileobj=raw, mode="wb", compresslevel=1) as archive:
+        with subprocess.Popen(["docker", *args], cwd=home, stdout=subprocess.PIPE) as proc:
+            with proc.stdout:
+                shutil.copyfileobj(proc.stdout, archive, length=1024 * 1024)
+            require(proc.wait() == 0, "Docker не создал архив")
+
+
+def volume_io(backup, data, restore=False, version=2):
     for service, key in VOLUMES.items():
         name = storage(data)[key]
         labels = json.loads(output("volume", "inspect", name, "-f", "{{json .Labels}}"))
@@ -87,13 +97,13 @@ def volume_io(backup, data, restore=False):
         args = ["run", "--rm", "--network", "none", "-i", "--entrypoint", "sh",
                 "-v", f"{name}:/snapshot" + ("" if restore else ":ro"),
                 data["services"][service]["image"], "-ec"]
-        path = backup / (key + ".tar")
+        path = backup / (key + (".tar.gz" if version == 2 else ".tar"))
         if restore:
             with path.open("rb") as stream:
-                docker(*args, 'cd /snapshot; test -z "$(ls -A)"; tar -xpf -', stdin=stream)
+                flags = "-xzpf" if version == 2 else "-xpf"
+                docker(*args, f'cd /snapshot; test -z "$(ls -A)"; tar {flags} -', stdin=stream)
         else:
-            with path.open("xb") as stream:
-                docker(*args, "cd /snapshot; tar -cf - .", stdout=stream)
+            compressed(path, *args, "cd /snapshot; tar -cf - .")
 
 
 def startup(home):
@@ -120,7 +130,7 @@ def snapshot(dest, home=ROOT, switching=False):
             require(any(m.get("Name") == storage(data)[VOLUMES[service]] for m in mounts),
                     "Том не соответствует конфигурации")
     dest.mkdir(mode=0o700)
-    docker("image", "save", "-o", str(dest / "images.tar"), *images)
+    compressed(dest / "images.tar.gz", "image", "save", *images, home=home)
     start = time.monotonic()
     switched = False
     try:
@@ -131,7 +141,7 @@ def snapshot(dest, home=ROOT, switching=False):
                     f"Нештатная остановка {service}")
         copy_runtime(home, dest / "panel")
         volume_io(dest, data)
-        meta = {"format": 1, "images": images, "sha256": hashes(dest),
+        meta = {"format": 2, "images": images, "sha256": hashes(dest),
                 "stores": {k: data["services"][k]["image"] for k in VOLUMES}}
         (dest / "manifest.json").write_text(json.dumps(meta, indent=2), encoding="utf-8")
         yield meta
@@ -142,9 +152,19 @@ def snapshot(dest, home=ROOT, switching=False):
         print(f"Окно обслуживания {time.monotonic() - start:.1f} с")
 
 
-def verify(source):
+def manifest(source):
+    require(not source.is_symlink() and not (source / "manifest.json").is_symlink(), "Ссылка вместо копии")
     meta = json.loads((source / "manifest.json").read_text(encoding="utf-8"))
-    require(meta["format"] == 1 and hashes(source) == meta["sha256"], "Копия повреждена")
+    suffix = {1: ".tar", 2: ".tar.gz"}.get(meta.get("format"))
+    require(suffix and meta.get("images") and set(meta.get("stores", {})) == set(VOLUMES) and
+            all(name + suffix in meta["sha256"] for name in ("images", "pg", "cache"))
+            and "panel/docker-compose.yml" in meta["sha256"], "Копия неполная")
+    return meta
+
+
+def verify(source):
+    meta = manifest(source)
+    require(hashes(source) == meta["sha256"], "Копия повреждена")
     return meta
 
 
@@ -156,7 +176,7 @@ def populate(source, home, meta):
     taken = set(output("volume", "ls", "-q").splitlines())
     require(not taken.intersection(storage(data).values()), "Целевые тома заняты")
     docker("compose", "create", "db", "redis", home=home)
-    volume_io(source, data, restore=True)
+    volume_io(source, data, restore=True, version=meta["format"])
 
 
 def restore(source, home):
@@ -169,7 +189,7 @@ def restore(source, home):
             require(output("image", "inspect", tag, "-f", "{{.Id}}") == ident,
                     f"Тег {tag} занят другим образом")
     if set(meta["images"]) - existing:
-        docker("image", "load", "-i", str(source / "images.tar"))
+        docker("image", "load", "-i", str(source / ("images.tar.gz" if meta["format"] == 2 else "images.tar")))
     for tag, ident in meta["images"].items():
         require(output("image", "inspect", tag, "-f", "{{.Id}}") == ident, "Образ не совпал")
     populate(source, home, meta)
