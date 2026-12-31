@@ -61,11 +61,21 @@ dependencies() {
   DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends "${packages[@]}"
   enable_docker
 }
+backup_service() {
+  local unit=nodemonitor-backups.service
+  if [[ -f $root/scripts/$unit ]]; then
+    install -m 0644 "$root/scripts/$unit" "/etc/systemd/system/$unit"
+    systemctl daemon-reload
+    systemctl enable "$unit"
+    systemctl restart "$unit"
+  fi
+}
 deploy() {
   cd "$root"
   docker compose config --quiet
   docker compose up -d --wait --wait-timeout 240
   docker compose exec -T nginx nginx -t
+  backup_service
   if grep -qx PANEL_HOST=localhost .env; then
     echo 'Локальная панель доступна на http://127.0.0.1:8080'
   else
@@ -209,6 +219,7 @@ PY
     if [[ $mode == local ]]; then args+=(--ca "$root/secrets/tls.crt"); fi
     python3 scripts/prepare-agent.py --secrets "$root/secrets" "${args[@]}"
     python3 scripts/update.py "$root" "$version"
+    backup_service
     return
   fi
   if [[ -n $public_key ]]; then args+=(--public-key "$public_key"); fi

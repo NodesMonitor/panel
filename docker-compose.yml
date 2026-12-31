@@ -1,6 +1,12 @@
 name: nodemonitor
+x-panel-logs: &panel-logs
+  driver: json-file
+  options:
+    max-size: "10m"
+    max-file: "3"
 services:
   db:
+    logging: *panel-logs
     restart: unless-stopped
     image: timescale/timescaledb:latest-pg17@sha256:5e9d87b4a007faff6d15c1c9cef8dfecdb7a178a5dcc5cc01aac942504c97764
     environment:
@@ -16,6 +22,7 @@ services:
       timeout: 3s
       retries: 30
   redis:
+    logging: *panel-logs
     restart: unless-stopped
     image: redis:7-alpine
     command: ["redis-server", "--appendonly", "yes"]
@@ -26,10 +33,11 @@ services:
       timeout: 3s
       retries: 10
   backend:
+    logging: *panel-logs
     restart: unless-stopped
     image: ${BACKEND_IMAGE:-ghcr.io/nodesmonitor/backend:0.1.0}
     secrets: [backend, admin, notifications, control, applications]
-    volumes: [./releases:/releases:ro, ./install:/install:ro]
+    volumes: [./releases:/releases:ro, ./install:/install:ro, ./maintenance:/run/nm-maintenance:ro]
     environment:
       BACKEND_WORKERS: external
       BACKEND_POOL_SIZE: ${BACKEND_POOL_SIZE:-12}
@@ -44,6 +52,7 @@ services:
       timeout: 3s
       retries: 20
   worker:
+    logging: *panel-logs
     restart: unless-stopped
     image: ${BACKEND_IMAGE:-ghcr.io/nodesmonitor/backend:0.1.0}
     command: ["python", "-m", "app.workers.runtime"]
@@ -55,6 +64,7 @@ services:
       redis: {condition: service_healthy}
     stop_grace_period: 20s
   monitoring:
+    logging: *panel-logs
     restart: unless-stopped
     image: ${MONITORING_IMAGE:-ghcr.io/nodesmonitor/monitoring:0.1.0}
     environment:
@@ -70,6 +80,7 @@ services:
       timeout: 3s
       retries: 20
   frontend:
+    logging: *panel-logs
     restart: unless-stopped
     image: ${FRONTEND_IMAGE:-ghcr.io/nodesmonitor/frontend:0.1.0}
     healthcheck:
@@ -78,6 +89,7 @@ services:
       timeout: 3s
       retries: 12
   nginx:
+    logging: *panel-logs
     restart: unless-stopped
     image: nginx:1.30.8-alpine
     ports:

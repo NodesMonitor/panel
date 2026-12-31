@@ -1,0 +1,17 @@
+[Unit]
+Description=NodeMonitor panel backup management
+After=docker.service
+Wants=docker.service
+
+[Service]
+Type=simple
+ExecStart=/usr/bin/python3 -EsB /opt/nodemonitor-panel/scripts/maintenance.py
+WorkingDirectory=/opt/nodemonitor-panel
+UMask=0077
+Restart=on-failure
+RestartSec=10
+NoNewPrivileges=yes
+PrivateTmp=yes
+
+[Install]
+WantedBy=multi-user.target

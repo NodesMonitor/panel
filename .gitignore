@@ -22,6 +22,7 @@ __pycache__/
 # Локальные данные панели
 /data/
 /backups/
+/maintenance/
 /certs/
 /docker-compose.override.yml
 /compose.override.yaml
