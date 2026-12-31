@@ -4,7 +4,9 @@ from pathlib import Path
 import re
 import shutil
 import sys
+import tempfile
 import uuid
+from contextlib import contextmanager
 from retention import preflight, rotate
 
 from snapshot import (PARTS, ROOT, config, copy_runtime, docker, lock, populate, require,
@@ -55,16 +57,42 @@ def prepare(home, stage, version, suffix):
         storage(config(home)).values()), "Новые тома не изолированы")
 
 
+@contextmanager
+def checked_backup(dest, home):
+    with tempfile.TemporaryDirectory(dir=home.parent, prefix=".nm-upgrade-") as work:
+        pending = Path(work) / "snapshot"
+        with snapshot(pending, home, switching=True):
+            meta = verify(pending)
+            pending.rename(dest)
+            yield meta
+
+
 def update(home, version):
     suffix = uuid.uuid4().hex[:12]
     stage = home.with_name(home.name + ".next-" + suffix)
     old = home.with_name(home.name + ".previous-" + suffix)
     dest = home.with_name(home.name + ".backup-" + suffix)
     preflight(home)
-    prepare(home, stage, version, suffix)
-    print(f"Копия {dest}\nПредыдущая установка {old}", flush=True)
-    with snapshot(dest, home, switching=True):
-        meta = verify(dest)
+    require(not stage.exists() and not stage.is_symlink() and not dest.exists() and not old.exists(),
+            "Каталог обновления уже занят")
+    try:
+        prepare(home, stage, version, suffix)
+        print(f"Копия {dest}\nПредыдущая установка {old}", flush=True)
+        switch(home, stage, old, dest)
+    finally:
+        # A failed build/snapshot never ran the staged version. After a switch
+        # retain its files for diagnosis, including after a failed migration.
+        if not dest.exists() and stage.is_dir():
+            shutil.rmtree(stage)
+    print("Панель обновлена")
+    try:
+        rotate(home)
+    except Exception as exc:
+        print(f"Панель работает, но очистка не завершена: {exc}", file=sys.stderr)
+
+
+def switch(home, stage, old, dest):
+    with checked_backup(dest, home) as meta:
         docker("compose", "down", home=home)
         home.rename(old)
         try:
@@ -81,11 +109,6 @@ def update(home, version):
                     home.rename(stage)
                 old.rename(home)
             raise
-    print("Панель обновлена")
-    try:
-        rotate(home)
-    except Exception as exc:
-        print(f"Панель работает, но очистка не завершена: {exc}", file=sys.stderr)
 
 
 if __name__ == "__main__":

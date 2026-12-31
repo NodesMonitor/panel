@@ -9,6 +9,21 @@ import update
 
 
 class SnapshotTest(unittest.TestCase):
+    def test_partial_archive_never_enters_retention(self):
+        with tempfile.TemporaryDirectory() as folder:
+            dest = Path(folder) / "panel.backup-0123456789ab"
+
+            @contextmanager
+            def partial(path, *args, **kwargs):
+                path.mkdir()
+                (path / "pg.tar.gz").write_bytes(b"unfinished")
+                yield
+
+            with patch.object(update, "snapshot", partial), self.assertRaises(FileNotFoundError):
+                with update.checked_backup(dest, Path(folder)):
+                    self.fail("Incomplete backup published")
+            self.assertEqual(list(Path(folder).iterdir()), [])
+
     def test_incomplete_or_corrupt_snapshot_rejected_before_restore(self):
         with tempfile.TemporaryDirectory() as folder:
             source = Path(folder)
@@ -40,7 +55,8 @@ class SnapshotTest(unittest.TestCase):
                 (stage / ".installed").write_text("new")
 
             @contextmanager
-            def snapshot_context(*args, **kwargs):
+            def snapshot_context(dest, *args, **kwargs):
+                dest.mkdir()
                 try:
                     yield
                 finally:
